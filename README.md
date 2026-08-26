@@ -10,7 +10,7 @@ A browser-based online examination portal. The production deployment uses GitHub
 - **Randomized Question Order**: Shuffles questions for each student to prevent cheating.
 - **Dependency Grouping**: Automatically groups dependent questions (e.g., "Based on the text above...") so they stay together during randomization.
 - **Server-side Scoring**: Answer keys remain private and scores are calculated by a Supabase Edge Function.
-- **Public Leaderboards**: A live "Top Scorers" page for each grade level based on local records, featuring **Trophy Icons** (🏆, 🥈, 🥉) for the top 3 ranks.
+- **Two Public Leaderboards**: Separate Official and Self-Check leaderboards for each grade level, with trophy icons for the top 3 ranks.
 - **Unified Branding**: Consistent **Favicon** (ULHS Logo) and UI across all student and admin pages.
 - **Student Profile Integration**: Student photos appear side-by-side with the school logo upon login (if photos are provided in `assets/students-photo/`).
 - **Admin Dashboard**: Supabase-authenticated administration for managing results and exam data.
@@ -19,49 +19,36 @@ A browser-based online examination portal. The production deployment uses GitHub
 
 ## **🛠️ Setup Instructions**
 
-### **1. Remote Assessment (Google Sheets Integration)**
-If you are administering the exam online (e.g., via GitHub Pages), you can track results in real-time. The easiest way to find the correct IDs is the **"Get pre-filled link"** method:
+### **1. Live Website**
+The production website is hosted on GitHub Pages:
 
-1.  **Create your Google Form**: Add 5 short-answer fields: *Student Name*, *Grade*, *Score*, *Total*, and *Percentage*.
-2.  **Get the Pre-filled Link**:
-    - In your Google Form editor, click the **three dots (⋮)** in the top right.
-    - Select **"Get pre-filled link"**.
-    - Type "StudentName" in the first box, "Grade" in the second, etc.
-    - Click **"Get link"** at the bottom, then click **"Copy link"**.
-3.  **Extract the IDs**:
-    - Paste the link in Notepad. It will look like this:
-      `https://docs.google.com/forms/d/e/.../viewform?entry.123456789=StudentName&entry.987654321=Grade...`
-    - Copy the URL part before the `?` and change `viewform` at the end to `formResponse`. This is your `GOOGLE_FORM_URL`.
-    - The `entry.123456789` parts are your field IDs.
-4.  **Update Your Code**: In each grade's `script.js`, replace the `GOOGLE_FORM_URL` and the `entry.XXXX` values with yours.
+```text
+https://ulhs.github.io/exam/
+```
 
-### **2. Consolidating Results from Multiple Devices**
-Since the system is serverless, each device (e.g., tablet, laptop) stores its own results. To access all results in one "master" device:
-1.  **Export**: On each student device, log into the Admin Dashboard and click **Download Summary Results (Excel)**.
-2.  **Transfer**: Move these Excel files to your "master" device (e.g., via USB or email).
-3.  **Merge**: On your master device, log into the Admin Dashboard, go to the **Merge Results from Other Devices** section, and upload each Excel file.
-4.  The master device will now show a combined list of all examinees.
+The GitHub repository is `ulhs/exam`. Publish only the public website files. Private rosters, answer keys, student photos, and source exam data must remain outside the public repository.
 
-### **2. Managing Student Lists**
-Each grade level has its own `students-list.js` and `students-list.txt`. 
-- To add students manually, edit the file in the respective grade folder (e.g., `grade7/students-list.js`).
-- Names must be one per line.
-- **Admin Panel**: You can also add students via the Admin Dashboard. These students are saved to `localStorage` and can be exported back to a `.txt` file for permanent inclusion.
+### **2. Supabase Results**
+Supabase stores verified student names, student IDs, assessment mode, scores, and submission dates. Official and Self-Check attempts are stored separately. Self-Check attempts are recorded for practice history but must not be treated as official grades.
 
-### **2. Updating Questions**
-Questions are stored in `exam-questions.js` (or `.txt`).
-- Format: `1. Question text` followed by `A. Option 1`, `B. Option 2`, etc.
-- Questions that build on each other are automatically handled by the grouping logic in `script.js`.
+The admin dashboard reads results from Supabase. It also retains support for older local-storage records created before the Supabase migration.
+
+### **3. Managing Student Data**
+Roster files are uploaded to the private Supabase Storage bucket `student-data-private`. Each roster entry must contain a stable `studentId`, a `displayName`, and an optional `active` flag. Students must enter a name matching an active roster entry before starting an exam.
+
+To change the roster, update the private JSON file in Supabase Storage. Do not publish roster files or student photos on GitHub Pages.
+
+### **4. Updating Questions**
+Upload question files to the private Supabase Storage bucket `exam-content-private` and answer keys to `answer-keys-private`. Questions must have stable IDs and the answer key must map each ID to a zero-based option index.
 
 ---
 
 ## **👨‍🏫 Admin Management**
 
-- **Admin Login**: Access the dashboard via `/admin/index.html`.
-- **Default Admin Password**: Password is hashed using SHA-256 encryption (Change this in [admin/index.html](file:///admin/index.html) for security).
-- **Exporting Results**: Use the "Download Summary Results" button in the dashboard to generate an Excel file containing all local records.
-- **Managing Results**: Filter by grade level to see all student entries in the local storage and delete them if necessary.
-- **Student Photo Support**: Add student JPG photos to `assets/students-photo/` named exactly as they appear in the student list (e.g., `JUAN DELA CRUZ.jpg`).
+- **Admin Login**: Access the dashboard at `https://ulhs.github.io/exam/admin/index.html` using the administrator account created in Supabase Authentication.
+- **Viewing Results**: Filter by grade to see verified names, student IDs, assessment modes, scores, and dates.
+- **Exporting Results**: Use the download button to export Supabase results and older local records to Excel.
+- **Student Photos**: Keep student photos private. Do not commit them to the public GitHub repository.
 
 ---
 
@@ -74,7 +61,7 @@ Questions are stored in `exam-questions.js` (or `.txt`).
 
 ## **🚀 Supabase Deployment**
 
-Follow [`supabase/README.md`](supabase/README.md) before enabling GitHub Pages. Apply [`supabase/schema.sql`](supabase/schema.sql), upload the private JSON content, deploy the Edge Functions, configure Google OAuth, and add the administrator to `admin_users`.
+Follow [`supabase/README.md`](supabase/README.md) before enabling GitHub Pages. Apply [`supabase/schema.sql`](supabase/schema.sql), upload the private JSON content, deploy the Edge Functions, enable anonymous sign-ins, create the administrator account, and add the administrator to `admin_users`.
 
 The existing grade source files are retained locally as migration input. They must not be committed to a public repository.
 
@@ -85,7 +72,7 @@ The existing grade source files are retained locally as migration input. They mu
 - `/admin`: Admin login and dashboard.
 - `/assets`: Logos, sounds, background images, and student photos (ignored).
 - `/gradeX`: Folder for each grade level (7, 8, 8-TLE, 9, 10).
-- `leaderboards.html`: Public page for top scorers.
+- `leaderboards.html`: Public Official and Self-Check leaderboards.
 - `start_server.bat`: Run this to start a local server (requires Python).
 
 ---

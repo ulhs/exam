@@ -433,6 +433,30 @@ body {
     box-shadow: 0 4px 12px rgba(0,0,0,0.08);
 }
 
+.facebook-link {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 24px;
+    height: 24px;
+    margin-left: 8px;
+    border-radius: 50%;
+    background: #1877f2;
+    color: #fff;
+    font-family: Arial, sans-serif;
+    font-size: 1.05rem;
+    font-weight: 700;
+    line-height: 1;
+    text-decoration: none;
+    vertical-align: middle;
+    transition: transform 0.2s ease, filter 0.2s ease;
+}
+
+.facebook-link:hover {
+    transform: translateY(-2px);
+    filter: brightness(0.9);
+}
+
 /* Dark mode overrides */
 .dark-mode {
     background-color: #0f172a;
