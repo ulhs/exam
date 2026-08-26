@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Grade 9 - VE Assessment</title>
+    <link rel="icon" type="image/png" href="../assets/ulhs-logo.png">
+    <link rel="stylesheet" href="../style.css?v=1.4.1">
+</head>
+<body>
+    <div id="top-right-ui">
+        <span id="student-name-badge" class="name-badge"></span>
+        <button id="bg-toggle" class="fab" title="Change Background">BG</button>
+        <button id="theme-toggle" class="fab" title="Switch to Dark">☾</button>
+    </div>
+    <div id="loader-overlay">
+        <div class="spinner"></div>
+        <div class="loader-text">Loading…</div>
+    </div>
+    <div class="container">
+        <img src="../assets/ulhs-logo.png" alt="School Logo" class="school-logo" />
+        <div id="question-wrapper" class="question-container-fade">
+            <h2 id="question">Please wait...</h2>
+            <div id="options-container"></div>
+        </div>
+        <p id="score-display" style="display: none;">Score: 0</p>
+        <a href="../index.html" class="btn btn-home">Back to Menu</a>
+    </div>
+    <footer class="app-footer">© 2026 Sir Chris | Version: <span id="app-version"></span></footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    <script>
+        window.QUIZ_CONFIG = {
+            grade: "9",
+            scoreKey: "g9_scores",
+            addedStudentsKey: "added_students_g9",
+            examTitle: "Term 1 Grade 9 - VE Examination"
+        };
+    </script>
+    <script src="../assets/supabase-client.js?v=1.0.0"></script>
+    <script src="../assets/shared-quiz.js?v=1.4.1"></script>
+</body>
+</html>

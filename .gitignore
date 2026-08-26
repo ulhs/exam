@@ -1,0 +1,25 @@
+# Student photos (privacy)
+assets/students-photo/
+
+# Private exam source data
+grade*/students-list.js
+grade*/answer-key.js
+grade*/exam-questions.js
+private-json/
+
+# Exam results (contains student scores)
+examinees-summary-results.xlsx
+
+# OS generated files
+.DS_Store
+Thumbs.db
+
+# IDE settings
+.vscode/
+.idea/
+.qodo/
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

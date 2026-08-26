@@ -1,0 +1,787 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Dashboard - Assessment Portal</title>
+    <link rel="icon" type="image/png" href="../assets/ulhs-logo.png">
+    <link rel="stylesheet" href="../style.css?v=1.4.1">
+    <style>
+        .dashboard-container {
+            max-width: 800px;
+            width: 95%;
+            margin: 20px auto;
+            padding: 20px;
+            background: white;
+            border-radius: 15px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.1);
+        }
+        .section {
+            margin-bottom: 30px;
+            padding-bottom: 20px;
+            border-bottom: 1px solid #eee;
+        }
+        .section:last-child {
+            border-bottom: none;
+        }
+        .admin-controls {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+            margin-top: 20px;
+        }
+        .form-group {
+            display: flex;
+            flex-direction: column;
+            gap: 5px;
+            text-align: left;
+        }
+        .form-group label {
+            font-weight: bold;
+            font-size: 0.9rem;
+        }
+        .form-group input, .form-group select {
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+        }
+        .stats-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 15px;
+            margin-bottom: 20px;
+        }
+        .stat-card {
+            background: #f8f9fa;
+            padding: 15px;
+            border-radius: 10px;
+            text-align: center;
+        }
+        .stat-card h3 {
+            margin: 0;
+            font-size: 1.5rem;
+            color: #2c3e50;
+        }
+        .stat-card p {
+            margin: 5px 0 0;
+            font-size: 0.8rem;
+            color: #7f8c8d;
+        }
+        table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 10px;
+            font-size: 0.9rem;
+        }
+        th, td {
+            padding: 10px;
+            border: 1px solid #eee;
+            text-align: left;
+        }
+        th {
+            background: #f8f9fa;
+        }
+        .logout-btn {
+            background-color: #7f8c8d;
+            margin-top: 20px;
+        }
+        .reset-btn {
+            background-color: #e74c3c;
+            margin-top: 10px;
+            font-size: 0.9rem;
+        }
+        .reset-group {
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 15px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        .reset-select {
+            padding: 10px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 0.9rem;
+        }
+        .delete-btn {
+            background-color: #e74c3c;
+            color: white;
+            border: none;
+            padding: 5px 10px;
+            border-radius: 5px;
+            cursor: pointer;
+            font-size: 0.8rem;
+        }
+        .delete-btn:hover {
+            filter: brightness(1.1);
+        }
+        .results-table-container {
+            max-height: 400px;
+            overflow-y: auto;
+            margin-top: 15px;
+        }
+    </style>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="../assets/supabase-client.js?v=1.0.0"></script>
+</head>
+<body>
+    <script>
+        (async () => {
+            const { data: { session } } = await supabaseClient.auth.getSession();
+            if (!session) {
+                window.location.href = 'index.html';
+                return;
+            }
+            const { data: admin } = await supabaseClient
+                .from('admin_users')
+                .select('user_id')
+                .eq('user_id', session.user.id)
+                .maybeSingle();
+            if (!admin) {
+                await supabaseClient.auth.signOut();
+                window.location.href = 'index.html';
+            }
+        })();
+    </script>
+
+    <div class="dashboard-container">
+        <div style="text-align: center; margin-bottom: 20px;">
+            <img src="../assets/ulhs-logo.png" alt="School Logo" style="width: 80px;" />
+            <h1>Admin Dashboard</h1>
+        </div>
+        
+        <div class="section">
+            <h2>Quiz Timer Settings</h2>
+            <p>Configure a timer for all quizzes. This setting applies to all grade levels.</p>
+            <div class="admin-controls">
+                <div class="form-group" style="flex-direction: row; align-items: center; gap: 10px;">
+                    <input type="checkbox" id="timer-enabled" style="width: auto;">
+                    <label for="timer-enabled" style="font-weight: normal;">Enable Quiz Timer</label>
+                </div>
+                <div class="form-group" id="timer-duration-group">
+                    <label for="timer-duration">Timer Duration (minutes)</label>
+                    <input type="number" id="timer-duration" min="1" placeholder="e.g., 30">
+                </div>
+                <div class="form-group" id="timer-warning-group">
+                    <label for="timer-warning">Warning Threshold (minutes before time's up)</label>
+                    <input type="number" id="timer-warning" min="1" placeholder="e.g., 5">
+                </div>
+                <button id="save-timer-btn" class="btn g8">Save Timer Settings</button>
+                <p id="timer-status" style="font-size: 0.9rem; text-align: center;"></p>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>Download or View Results</h2>
+            <!-- <p>Export all exam results to a single Excel file.</p> -->
+            <div style="display: flex; flex-direction: column; gap: 10px;">
+                <button id="download-btn" class="btn g10">Download Summary Results (Excel)</button>
+                <button onclick="window.open('https://docs.google.com/spreadsheets/d/1i5McSA0hf8RBH9tM3jg_rmEoCkXfsCO9lKOI_9AV0tI/edit?gid=677611844#gid=677611844', '_blank')" class="btn g11">View Results in Google Sheets</button>
+                <button onclick="window.open('https://docs.google.com/forms/d/1x5aKMgrHC1ptNN7cCa5R7aD4cbi7wFUiBP_xMuPyNvk/edit#responses', '_blank')" class="btn g12">View Responses in Google Forms</button>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>Merge Results from Other Devices</h2>
+            <p>Select an Excel file downloaded from another device to merge its results into this device.</p>
+            <div class="admin-controls">
+                <div class="form-group">
+                    <label for="import-file">Select Excel File (.xlsx)</label>
+                    <input type="file" id="import-file" accept=".xlsx">
+                </div>
+                <button id="import-btn" class="btn g9">Merge Results into this Device</button>
+                <p id="import-status" style="font-size: 0.9rem; text-align: center;"></p>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>Add Student</h2>
+            <div class="admin-controls">
+                <div class="form-group">
+                    <label for="student-name">Student Full Name</label>
+                    <input type="text" id="student-name" placeholder="Enter student name">
+                </div>
+                <div class="form-group">
+                    <label for="grade-level">Grade Level</label>
+                    <select id="grade-level">
+                        <option value="7">Grade 7 - VE</option>
+                        <option value="8">Grade 8 - VE</option>
+                        <option value="9-tle">Grade 9 - TLE</option>
+                        <option value="9">Grade 9 - VE</option>
+                        <option value="10">Grade 10 - VE</option>
+                    </select>
+                </div>
+                <button id="add-student-btn" class="btn g7">Add Student to List</button>
+                <button id="download-list-btn" class="btn g8" style="margin-top: 5px; font-size: 0.9rem;">Download Updated .txt List</button>
+                <p id="add-status" style="font-size: 0.9rem; text-align: center;"></p>
+            </div>
+        </div>
+
+        <div class="section">
+            <h2>Exam Statistics</h2>
+            <div class="stats-grid" id="stats-grid">
+                <!-- Stats will be loaded here -->
+            </div>
+            
+            <div class="reset-group">
+                <select id="reset-grade-select" class="reset-select">
+                    <option value="all">All Grades</option>
+                    <option value="7">Grade 7 - VE</option>
+                    <option value="8">Grade 8 - VE</option>
+                    <option value="9-tle">Grade 9 - TLE</option>
+                    <option value="9">Grade 9 - VE</option>
+                    <option value="10">Grade 10 - VE</option>
+                </select>
+                <button id="reset-all-btn" class="btn reset-btn" style="margin-top: 0;">Reset Results Summary</button>
+            </div>
+            <p id="reset-status" style="font-size: 0.8rem; margin-top: 10px; color: #7f8c8d;"></p>
+        </div>
+
+        <div class="section">
+            <h2>Manage Student Results</h2>
+            <div class="form-group">
+                <label for="manage-grade-level">Filter by Grade Level</label>
+                <select id="manage-grade-level" class="reset-select" onchange="loadStudentResults()">
+                    <option value="7">Grade 7 - VE</option>
+                    <option value="8">Grade 8 - VE</option>
+                    <option value="9-tle">Grade 9 - TLE</option>
+                    <option value="9">Grade 9 - VE</option>
+                    <option value="10">Grade 10 - VE</option>
+                </select>
+            </div>
+            <div class="results-table-container">
+                <table id="results-table">
+                    <thead>
+                        <tr>
+                            <th>Name</th>
+                            <th>Student ID</th>
+                            <th>Mode</th>
+                            <th>Score</th>
+                            <th>Date</th>
+                            <th>Action</th>
+                        </tr>
+                    </thead>
+                    <tbody id="results-table-body">
+                        <!-- Results will be loaded here -->
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 20px; gap: 15px;">
+            <button onclick="logout()" class="btn logout-btn" style="flex: 1; margin: 0;">Logout</button>
+            <a href="../index.html" class="btn g11" style="flex: 1; margin: 0; text-align: center;">Back to Student Portal</a>
+        </div>
+    </div>
+    <footer class="app-footer">© 2026 Sir Chris | Version 1.4.1</footer>
+
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    
+    <script>
+
+        const downloadBtn = document.getElementById('download-btn');
+        const downloadListBtn = document.getElementById('download-list-btn');
+        const addStudentBtn = document.getElementById('add-student-btn');
+        const studentNameInput = document.getElementById('student-name');
+        const gradeLevelSelect = document.getElementById('grade-level');
+        const addStatus = document.getElementById('add-status');
+        const statsGrid = document.getElementById('stats-grid');
+        const resetGradeSelect = document.getElementById('reset-grade-select');
+        const resetAllBtn = document.getElementById('reset-all-btn');
+        const resetStatus = document.getElementById('reset-status');
+        const resultsTableBody = document.getElementById('results-table-body');
+        const manageGradeLevelSelect = document.getElementById('manage-grade-level');
+
+        // Timer settings elements
+        const timerEnabledCheckbox = document.getElementById('timer-enabled');
+        const timerDurationGroup = document.getElementById('timer-duration-group');
+        const timerDurationInput = document.getElementById('timer-duration');
+        const timerWarningGroup = document.getElementById('timer-warning-group');
+        const timerWarningInput = document.getElementById('timer-warning');
+        const saveTimerBtn = document.getElementById('save-timer-btn');
+        const timerStatus = document.getElementById('timer-status');
+
+        function logout() {
+            supabaseClient.auth.signOut().finally(() => {
+                window.location.href = 'index.html';
+            });
+        }
+
+        downloadListBtn.addEventListener('click', async () => {
+            const grade = gradeLevelSelect.value;
+            const key = "added_students_g" + grade;
+            const added = JSON.parse(localStorage.getItem(key) || "[]");
+            
+            try {
+                let existingText = "";
+                // Priority 1: Try to fetch from server
+                try {
+                    const resp = await fetch(`../grade${grade}/students-list.txt?nocache=` + Date.now());
+                    if (resp.ok) {
+                        existingText = await resp.text();
+                    }
+                } catch (fetchErr) {
+                    console.warn("Fetch failed, attempting local script fallback...");
+                }
+
+                // Priority 2: Try to load from local students-list.js if fetch failed
+                if (!existingText) {
+                    try {
+                        // Dynamically load the students-list.js file for the grade
+                        const scriptId = `students-list-script-${grade}`;
+                        let script = document.getElementById(scriptId);
+                        if (!script) {
+                            script = document.createElement('script');
+                            script.id = scriptId;
+                            script.src = `../grade${grade}/students-list.js?nocache=` + Date.now();
+                            document.body.appendChild(script);
+                            
+                            // Wait for script to load
+                            await new Promise((resolve, reject) => {
+                                script.onload = resolve;
+                                script.onerror = reject;
+                            });
+                        }
+                        
+                        // Access the global variable (it should be defined by the script)
+                        // Note: Grade level scripts all use window.STUDENTS_LIST_DATA
+                        if (window.STUDENTS_LIST_DATA) {
+                            existingText = window.STUDENTS_LIST_DATA;
+                        }
+                    } catch (scriptErr) {
+                        console.error("Local script fallback failed:", scriptErr);
+                    }
+                }
+
+                if (!existingText) {
+                    throw new Error("Could not load existing student list.");
+                }
+
+                const existingNames = existingText.split(/\r?\n/).map(s => s.trim()).filter(s => s.length > 0);
+                
+                // Combine and remove duplicates
+                const allNames = [...existingNames];
+                added.forEach(name => {
+                    if (!allNames.some(n => n.toLowerCase() === name.toLowerCase())) {
+                        allNames.push(name);
+                    }
+                });
+                
+                // Create file blob
+                const content = allNames.join('\n');
+                const blob = new Blob([content], { type: 'text/plain' });
+                const url = URL.createObjectURL(blob);
+                
+                // Trigger download
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `students-list.txt`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+                
+                addStatus.textContent = "Downloaded! Replace the file in grade" + grade + " folder.";
+                addStatus.style.color = "#4caf50";
+            } catch (e) {
+                console.error("Download list failed:", e);
+                addStatus.textContent = "Error: Could not read existing list.";
+                addStatus.style.color = "#e74c3c";
+            }
+        });
+
+        async function updateStats() {
+            const grades = [7, 8, '9-tle', 9, 10];
+            statsGrid.innerHTML = '';
+            
+            for (const g of grades) {
+                const key = "g" + g + "_scores";
+                const raw = localStorage.getItem(key);
+                let localCount = 0;
+                if (raw) {
+                    try {
+                        localCount = JSON.parse(raw).length;
+                    } catch (e) {}
+                }
+
+                let remoteCount = 0;
+                const { count, error } = await supabaseClient
+                    .from('exam_results')
+                    .select('id', { count: 'exact', head: true })
+                    .eq('grade', String(g));
+                if (!error) remoteCount = count || 0;
+                
+                const card = document.createElement('div');
+                card.className = 'stat-card';
+                const labels = {
+                    '7': 'Grade 7 - VE',
+                    '8': 'Grade 8 - VE',
+                    '9-tle': 'Grade 9 - TLE',
+                    '9': 'Grade 9 - VE',
+                    '10': 'Grade 10 - VE'
+                };
+                const label = labels[g] || 'Grade ' + g;
+                card.innerHTML = `
+                    <h3>${localCount + remoteCount}</h3>
+                    <p>${label}</p>
+                    <small style="color: #999;">Examinees Recorded</small>
+                `;
+                statsGrid.appendChild(card);
+            }
+            loadStudentResults();
+        }
+
+        async function loadStudentResults() {
+            const grade = manageGradeLevelSelect.value;
+            resultsTableBody.innerHTML = '<tr><td colspan="6" style="text-align:center;">Loading results...</td></tr>';
+            
+            try {
+                const key = "g" + grade + "_scores";
+                const raw = localStorage.getItem(key);
+                let localScores = [];
+                if (raw) {
+                    try {
+                        localScores = JSON.parse(raw);
+                    } catch (e) {}
+                }
+
+                const { data: remoteResults, error: remoteError } = await supabaseClient
+                    .from('exam_results')
+                    .select('id, student_id, student_name, assessment_mode, score, total, submitted_at')
+                    .eq('grade', String(grade))
+                    .order('submitted_at', { ascending: false });
+                if (remoteError) throw remoteError;
+
+                resultsTableBody.innerHTML = '';
+
+                const rows = [
+                    ...(remoteResults || []).map(result => ({
+                        name: result.student_name,
+                        studentId: result.student_id,
+                        mode: result.assessment_mode,
+                        score: result.score,
+                        total: result.total,
+                        datetime: result.submitted_at,
+                        remote: true
+                    })),
+                    ...localScores.map((result, index) => ({
+                        name: result.name,
+                        studentId: '',
+                        mode: 'Legacy local',
+                        score: result.score,
+                        total: result.total,
+                        percentage: result.percentage,
+                        datetime: result.datetime,
+                        localIndex: index,
+                        remote: false
+                    }))
+                ].sort((a, b) => new Date(b.datetime) - new Date(a.datetime));
+
+                if (rows.length === 0) {
+                    resultsTableBody.innerHTML = '<tr><td colspan="6" style="text-align:center;">No records found for this grade.</td></tr>';
+                    return;
+                }
+
+                rows.forEach(s => {
+                    const row = document.createElement('tr');
+                    const date = new Date(s.datetime);
+                    const percentage = s.percentage ?? Math.round((s.score / s.total) * 100);
+
+                    row.innerHTML = `
+                        <td>${escapeHTML(s.name)}</td>
+                        <td>${escapeHTML(s.studentId || '-')}</td>
+                        <td>${escapeHTML(s.mode || 'Official')}</td>
+                        <td>${s.score} / ${s.total} (${percentage}%)</td>
+                        <td>${escapeHTML(date.toLocaleString())}</td>
+                        <td>
+                            ${s.remote ? 'Supabase' : `<button class="delete-btn" onclick="deleteLocalScore('${grade}', ${s.localIndex}, '${escapeHTML(s.name)}')">Delete</button>`}
+                        </td>
+                    `;
+                    resultsTableBody.appendChild(row);
+                });
+            } catch (e) {
+                console.error("Failed to load results:", e);
+                resultsTableBody.innerHTML = '<tr><td colspan="6" style="text-align:center; color:red;">Error loading results.</td></tr>';
+            }
+        }
+
+        function escapeHTML(value) {
+            return String(value ?? '').replace(/[&<>"']/g, character => ({
+                '&': '&amp;',
+                '<': '&lt;',
+                '>': '&gt;',
+                '"': '&quot;',
+                "'": '&#039;'
+            }[character]));
+        }
+
+        function deleteLocalScore(grade, index, name) {
+            if (confirm(`Are you sure you want to delete the score for ${name}?`)) {
+                const key = "g" + grade + "_scores";
+                const raw = localStorage.getItem(key);
+                if (raw) {
+                    try {
+                        let scores = JSON.parse(raw);
+                        // Sort them the same way as displayed to match the index, or use unique ID if available
+                        // Since we don't have unique IDs, we sort first
+
+                const { data: remoteResults, error: remoteError } = await supabaseClient
+                    .from('exam_results')
+                    .select('student_name, student_id, assessment_mode, score, total, submitted_at')
+                    .eq('grade', String(g))
+                    .order('submitted_at', { ascending: false });
+                if (remoteError) throw remoteError;
+                        scores.sort((a, b) => new Date(b.datetime) - new Date(a.datetime));
+                const data = [
+                    ...(remoteResults || []).map(r => ({
+                        "Name": r.student_name,
+                        "Student ID": r.student_id,
+                        "Mode": r.assessment_mode,
+                        "Score": r.score,
+                        "Total": r.total,
+                        "Percentage": Math.round((r.score / r.total) * 100) + "%",
+                        "Date/Time": new Date(r.submitted_at).toLocaleString()
+                    })),
+                    ...localScores.map(r => ({
+                        "Name": r.name,
+                        "Student ID": "",
+                        "Mode": "Legacy local",
+                        "Score": r.score,
+                        "Total": r.total,
+                        "Percentage": r.percentage + "%",
+                        "Date/Time": new Date(r.datetime).toLocaleString()
+                    }))
+                ];
+
+        const importBtn = document.getElementById('import-btn');
+        const importFile = document.getElementById('import-file');
+        const importStatus = document.getElementById('import-status');
+
+        importBtn.addEventListener('click', () => {
+            const file = importFile.files[0];
+            if (!file) {
+                importStatus.textContent = "Please select an Excel file first.";
+                importStatus.style.color = "#e74c3c";
+                return;
+            }
+
+            const reader = new FileReader();
+            reader.onload = (e) => {
+                try {
+                    const data = new Uint8Array(e.target.result);
+                    const workbook = XLSX.read(data, { type: 'array' });
+                    let mergeCount = 0;
+                    const grades = ['7', '8', '8-tle', '9', '10'];
+
+                    workbook.SheetNames.forEach(sheetName => {
+                        // Extract grade from sheet name (e.g., "grade7-result" -> "7")
+                        const gradeMatch = sheetName.match(/grade(.*?)-result/);
+                        if (!gradeMatch) return;
+                        const grade = gradeMatch[1];
+                        
+                        const sheet = workbook.Sheets[sheetName];
+                        const rows = XLSX.utils.sheet_to_json(sheet);
+                        
+                        if (rows.length === 0) return;
+
+                        const key = "g" + grade + "_scores";
+                        let localScores = JSON.parse(localStorage.getItem(key) || "[]");
+
+                        rows.forEach(row => {
+                            // Map Excel columns back to local object structure
+                            // Row structure from current export: 
+                            // { "Name": "...", "Score": ..., "Total": ..., "Percentage": "...", "Date/Time": "..." }
+                            
+                            const name = row["Name"];
+                            const score = parseInt(row["Score"]);
+                            const total = parseInt(row["Total"]);
+                            const percentage = row["Percentage"] ? parseInt(row["Percentage"].replace('%', '')) : 0;
+                            const dateTimeStr = row["Date/Time"];
+
+                            // Attempt to parse the date string (e.g., "3/14/2026, 10:30:00 AM")
+                            // Note: We'll use the date string for simple duplicate checking
+                            const newRecord = {
+                                name: name,
+                                score: score,
+                                total: total,
+                                percentage: percentage,
+                                datetime: dateTimeStr // We'll store it as provided
+                            };
+
+                            // Check for duplicate by name AND datetime
+                            const isDuplicate = localScores.some(s => 
+                                s.name === name && 
+                                (s.datetime === dateTimeStr || new Date(s.datetime).toLocaleString() === dateTimeStr)
+                            );
+
+                            if (!isDuplicate) {
+                                localScores.push(newRecord);
+                                mergeCount++;
+                            }
+                        });
+
+                        localStorage.setItem(key, JSON.stringify(localScores));
+                    });
+
+                    if (mergeCount > 0) {
+                        importStatus.textContent = `Success! Merged ${mergeCount} new records from the file.`;
+                        importStatus.style.color = "#4caf50";
+                        updateStats(); // Refresh stats and table
+                    } else {
+                        importStatus.textContent = "No new records were added (all records are already in this device).";
+                        importStatus.style.color = "#f39c12";
+                    }
+                    importFile.value = ''; // Reset file input
+                } catch (err) {
+                    console.error("Import failed:", err);
+                    importStatus.textContent = "Error: Failed to parse the Excel file. Please ensure it's a valid assessment export.";
+                    importStatus.style.color = "#e74c3c";
+                }
+            };
+            reader.readAsArrayBuffer(file);
+        });
+
+        downloadBtn.addEventListener('click', async () => {
+            const wb = XLSX.utils.book_new();
+            const grades = [7, 8, '8-tle', 9, 10];
+            
+            for (const g of grades) {
+                // Fetch from Local
+                const key = "g" + g + "_scores";
+                const localRaw = localStorage.getItem(key);
+                let localScores = [];
+                if (localRaw) {
+                    try {
+                        localScores = JSON.parse(localRaw);
+                    } catch (e) {}
+                }
+
+                const data = localScores.map(r => {
+                    const date = new Date(r.datetime);
+                    return {
+                        "Name": r.name,
+                        "Score": r.score,
+                        "Total": r.total,
+                        "Percentage": r.percentage + "%",
+                        "Date/Time": date.toLocaleString()
+                    };
+                });
+                
+                const ws = XLSX.utils.json_to_sheet(data);
+                XLSX.utils.book_append_sheet(wb, ws, "grade" + g + "-result");
+            }
+            
+            XLSX.writeFile(wb, "examinees-summary-results.xlsx");
+        });
+
+        addStudentBtn.addEventListener('click', () => {
+            const name = studentNameInput.value.trim();
+            const grade = gradeLevelSelect.value;
+            
+            if (!name) {
+                addStatus.textContent = "Please enter a name.";
+                addStatus.style.color = "#e74c3c";
+                return;
+            }
+
+            // In this client-side environment, we'll store the added students in localStorage
+            // for the respective grade level, so they can pass the auth check.
+            const key = "added_students_g" + grade;
+            let added = JSON.parse(localStorage.getItem(key) || "[]");
+            if (!added.some(s => s.toLowerCase() === name.toLowerCase())) {
+                added.push(name);
+                localStorage.setItem(key, JSON.stringify(added));
+                addStatus.textContent = `Successfully added ${name} to Grade ${grade} list!`;
+                addStatus.style.color = "#4caf50";
+                studentNameInput.value = '';
+                
+                // Note: The user wanted to "immediately update the respective students-list.txt file".
+                // We'll notify them that the local list is updated and they should update the .txt file
+                // if they want it to be permanent for all users.
+                console.log(`Student added: ${name} to Grade ${grade}`);
+            } else {
+                addStatus.textContent = "Student already in the list.";
+                addStatus.style.color = "#f39c12";
+            }
+        });
+
+        resetAllBtn.addEventListener('click', () => {
+            const target = resetGradeSelect.value;
+            let confirmMsg = "";
+            let targetLabel = "";
+
+            if (target === "all") {
+                confirmMsg = "Are you sure you want to RESET ALL result summaries? This will permanently delete all examinee scores for ALL grade levels. This action cannot be undone.";
+                targetLabel = "all grades";
+            } else {
+                confirmMsg = `Are you sure you want to RESET the result summary for Grade ${target}? This will permanently delete all examinee scores for this grade. This action cannot be undone.`;
+                targetLabel = `Grade ${target}`;
+            }
+            
+            if (confirm(confirmMsg)) {
+                if (target === "all") {
+                    const grades = [7, 8, '8-tle', 9, 10];
+                    grades.forEach(g => {
+                        localStorage.removeItem("g" + g + "_scores");
+                    });
+                } else {
+                    localStorage.removeItem("g" + target + "_scores");
+                }
+                
+                updateStats();
+                resetStatus.textContent = `Successfully cleared results for ${targetLabel}.`;
+                resetStatus.style.color = "#4caf50";
+                
+                // Hide success message after 5 seconds
+                setTimeout(() => {
+                    resetStatus.textContent = "";
+                }, 5000);
+            }
+        });
+
+        // Load and display existing timer settings
+        function loadTimerSettings() {
+            const settings = JSON.parse(localStorage.getItem('quiz_timer_settings')) || {};
+            timerEnabledCheckbox.checked = settings.enabled || false;
+            timerDurationInput.value = settings.duration || 30;
+            timerWarningInput.value = settings.warning || 5;
+            timerDurationGroup.style.display = timerEnabledCheckbox.checked ? 'flex' : 'none';
+            timerWarningGroup.style.display = timerEnabledCheckbox.checked ? 'flex' : 'none';
+        }
+
+        timerEnabledCheckbox.addEventListener('change', () => {
+            const isVisible = timerEnabledCheckbox.checked ? 'flex' : 'none';
+            timerDurationGroup.style.display = isVisible;
+            timerWarningGroup.style.display = isVisible;
+        });
+
+        saveTimerBtn.addEventListener('click', () => {
+            const settings = {
+                enabled: timerEnabledCheckbox.checked,
+                duration: parseInt(timerDurationInput.value, 10) || 30,
+                warning: parseInt(timerWarningInput.value, 10) || 5
+            };
+
+            if (settings.enabled && settings.duration < 1) {
+                timerStatus.textContent = 'Timer duration must be at least 1 minute.';
+                timerStatus.style.color = '#e74c3c';
+                return;
+            }
+            if (settings.enabled && settings.warning >= settings.duration) {
+                timerStatus.textContent = 'Warning threshold must be less than duration.';
+                timerStatus.style.color = '#e74c3c';
+                return;
+            }
+
+            localStorage.setItem('quiz_timer_settings', JSON.stringify(settings));
+            timerStatus.textContent = 'Timer settings saved successfully!';
+            timerStatus.style.color = '#4caf50';
+            setTimeout(() => { timerStatus.textContent = ''; }, 3000);
+        });
+
+        loadTimerSettings();
+        updateStats();
+    </script>
+</body>
+</html>

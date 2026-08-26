@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Admin Login - Assessment Portal</title>
+    <link rel="icon" type="image/png" href="../assets/ulhs-logo.png">
+    <link rel="stylesheet" href="../style.css?v=1.4.1">
+    <style>
+        .login-form {
+            display: flex;
+            flex-direction: column;
+            gap: 15px;
+        }
+        .login-form input {
+            padding: 12px;
+            border: 1px solid #ddd;
+            border-radius: 8px;
+            font-size: 1rem;
+        }
+        .error-msg {
+            color: #e74c3c;
+            font-size: 0.9rem;
+            display: none;
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <img src="../assets/ulhs-logo.png" alt="School Logo" class="school-logo" />
+        <h1>Admin Login <br><p style="font-size: 14px;">(for Sir Chris only)</p></h1>
+        <div class="login-form">
+            <input type="email" id="email" placeholder="Admin email" autocomplete="username" autofocus>
+            <input type="password" id="password" placeholder="Password" autocomplete="current-password">
+            <p id="error" class="error-msg">Invalid admin credentials.</p>
+            <button id="login-btn" class="btn g7">Login</button>
+        </div>
+        <a href="../index.html" style="display: block; margin-top: 20px; color: #666; text-decoration: none;">Back to Home</a>
+    </div>
+    <footer class="app-footer">© 2026 Sir Chris | Version 1.4.1</footer>
+
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="../assets/supabase-client.js?v=1.0.0"></script>
+    <script>
+        const loginBtn = document.getElementById('login-btn');
+        const emailInput = document.getElementById('email');
+        const passwordInput = document.getElementById('password');
+        const errorMsg = document.getElementById('error');
+
+        async function doLogin() {
+            const { error } = await supabaseClient.auth.signInWithPassword({
+                email: emailInput.value.trim(),
+                password: passwordInput.value
+            });
+            if (error) {
+                errorMsg.textContent = 'Invalid admin credentials.';
+                errorMsg.style.display = 'block';
+                return;
+            }
+
+            window.location.href = 'dashboard.html';
+        }
+
+        loginBtn.addEventListener('click', doLogin);
+        passwordInput.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter') doLogin();
+        });
+    </script>
+</body>
+</html>
