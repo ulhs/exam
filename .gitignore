@@ -7,6 +7,11 @@ grade*/answer-key.js
 grade*/exam-questions.js
 private-json/
 
+# Local development and maintenance files
+tools/
+start_server.bat
+supabase/.temp/
+
 # Exam results (contains student scores)
 examinees-summary-results.xlsx
 
@@ -23,3 +28,6 @@ Thumbs.db
 *.njsproj
 *.sln
 *.sw?
+
+supabase/.temp/
+start_server.bat
