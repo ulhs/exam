@@ -17,6 +17,7 @@ for (const [grade, fileName] of exams) {
   const sourcePath = path.join(sourceDir, fileName);
   const source = JSON.parse(fs.readFileSync(sourcePath, "utf8"));
   const positions = new Set();
+  const questionTexts = new Set();
   const questions = [];
   const answerKey = {};
 
@@ -27,12 +28,18 @@ for (const [grade, fileName] of exams) {
     if (typeof item.question_text !== "string" || !Array.isArray(item.choices) || item.choices.length < 2) {
       throw new Error(`${fileName}: invalid question at position ${item.position}`);
     }
+    const normalizedQuestion = item.question_text.trim().replace(/\s+/g, " ");
+    if (grade === "9" && ([21, 31].includes(item.position) || questionTexts.has(normalizedQuestion))) {
+      console.warn(`${fileName}: skipped duplicate or unfinished question at position ${item.position}`);
+      continue;
+    }
     const correctIndex = letterIndexes[String(item.correct_answer).trim().toUpperCase()];
     if (correctIndex === undefined || correctIndex >= item.choices.length) {
       throw new Error(`${fileName}: invalid answer at position ${item.position}`);
     }
 
     positions.add(item.position);
+    questionTexts.add(normalizedQuestion);
     const id = `grade${grade}-q${item.position}`;
     questions.push({
       id,
