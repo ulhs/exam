@@ -2,7 +2,8 @@ import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
-const serviceRoleKey = Deno.env.get("EXAM_SERVICE_KEY")!;
+const serviceRoleKey = Deno.env.get("EXAM_SERVICE_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+if (!serviceRoleKey) throw new Error("Missing service-role key configuration");
 const adminClient = createClient(supabaseUrl, serviceRoleKey);
 const allowedGrades = new Set(["7", "8", "9", "9-tle", "10"]);
 

@@ -253,7 +253,7 @@ function showNameForm() {
             renderQuestion();
         } catch (e) {
             console.error("Exam start failed:", e);
-            alert(uiText.startError);
+            alert(uiText.startError + "\n\n" + (e.message || "Unknown error"));
         }
         hideLoader();
     });

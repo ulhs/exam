@@ -12,6 +12,17 @@ async function invokeSupabaseFunction(functionName, body) {
         body
     });
 
-    if (error) throw error;
+    if (error) {
+        let message = error.message || "Supabase request failed";
+        if (error.context && typeof error.context.json === "function") {
+            try {
+                const responseBody = await error.context.json();
+                if (responseBody && responseBody.error) message = responseBody.error;
+            } catch (parseError) {
+                // Keep the SDK error when the response is not JSON.
+            }
+        }
+        throw new Error(message);
+    }
     return data;
 }
