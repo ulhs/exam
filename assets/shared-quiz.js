@@ -55,6 +55,9 @@ const uiText = isTleExam ? {
     start: "Start",
     official: "Official Assessment",
     selfCheck: "Self-Check Mode",
+    modePlaceholder: "Select exam mode",
+    modeAriaLabel: "Exam mode",
+    keyboardTip: "Tip: Press <b>Alt + N</b> for ñ or <b>Alt + Shift + N</b> for Ñ",
     question: "Question",
     score: "Score",
     confirm: "Are you sure about your answer to Question #",
@@ -79,6 +82,9 @@ const uiText = isTleExam ? {
     start: "Magsimula",
     official: "Opisyal na Pagsusulit",
     selfCheck: "Self-Check Mode",
+    modePlaceholder: "Pumili ng mode ng pagsusulit",
+    modeAriaLabel: "Mode ng pagsusulit",
+    keyboardTip: "Tip: Pindutin ang <b>Alt + N</b> para sa ñ o <b>Alt + Shift + N</b> para sa Ñ",
     question: "Tanong",
     score: "Puntos",
     confirm: "Sigurado ka ba sa sagot mo sa Tanong #",
@@ -116,7 +122,7 @@ let bgIndex = 1;
 let examSessionId = null;
 let submittedAnswers = [];
 let submittedScore = null;
-let assessmentMode = "official";
+let assessmentMode = "";
 
 let selectedAnswer = null;
 let answered = false;
@@ -171,22 +177,43 @@ function showNameForm() {
     input.className = "name-input";
     const startBtn = document.createElement("button");
     startBtn.textContent = uiText.start;
+    startBtn.className = "start-btn";
+    startBtn.disabled = true;
     startBtn.style.marginTop = "10px";
+
+    const modeField = document.createElement("div");
+    modeField.className = "mode-field";
+
+    const modeIcon = document.createElement("span");
+    modeIcon.className = "mode-icon";
+    modeIcon.textContent = "▣";
+
     const modeSelect = document.createElement("select");
     modeSelect.className = "mode-select";
+    modeSelect.setAttribute("aria-label", uiText.modeAriaLabel);
     modeSelect.innerHTML = `
+        <option value="" selected disabled>${uiText.modePlaceholder}</option>
         <option value="official">${uiText.official}</option>
         <option value="self-check">${uiText.selfCheck}</option>
     `;
-    
+
+    modeField.appendChild(modeIcon);
+    modeField.appendChild(modeSelect);
+
+    const updateStartButtonState = () => {
+        startBtn.disabled = !modeSelect.value;
+    };
+    modeSelect.addEventListener("change", updateStartButtonState);
+    updateStartButtonState();
+
     const enyeHint = document.createElement("small");
-    enyeHint.innerHTML = "Tip: Press <b>Alt + N</b> for ñ or <b>Alt + Shift + N</b> for Ñ";
+    enyeHint.innerHTML = uiText.keyboardTip;
     enyeHint.style.display = "block";
     enyeHint.style.marginTop = "8px";
     enyeHint.style.color = "#666";
 
     optionsContainer.appendChild(input);
-    optionsContainer.appendChild(modeSelect);
+    optionsContainer.appendChild(modeField);
     optionsContainer.appendChild(startBtn);
     optionsContainer.appendChild(enyeHint);
 
@@ -218,6 +245,14 @@ function showNameForm() {
             return;
         }
 
+        const selectedMode = modeSelect.value;
+        if (!selectedMode) {
+            modeSelect.classList.add("invalid");
+            modeSelect.focus();
+            setTimeout(() => modeSelect.classList.remove("invalid"), 700);
+            return;
+        }
+
         showLoader();
         try {
             const auth = await supabaseClient.auth.getSession();
@@ -226,7 +261,7 @@ function showNameForm() {
                 if (signIn.error) throw signIn.error;
             }
 
-            assessmentMode = modeSelect.value;
+            assessmentMode = selectedMode;
             const exam = await invokeSupabaseFunction(assessmentMode === "self-check" ? "self-check" : "start-exam", {
                 grade: config.grade,
                 studentName: val

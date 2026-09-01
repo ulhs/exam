@@ -26,6 +26,10 @@
     </style>
 </head>
 <body>
+    <div id="top-right-ui">
+        <button id="bg-toggle" class="fab" title="Change Background">BG</button>
+        <button id="theme-toggle" class="fab" title="Switch to Dark">☾</button>
+    </div>
     <div class="container">
         <img src="../assets/ulhs-logo.png" alt="School Logo" class="school-logo" />
         <h1>Admin Login <br><p style="font-size: 14px;">(for Sir Chris only)</p></h1>
@@ -38,6 +42,41 @@
         <a href="../index.html" style="display: block; margin-top: 20px; color: #666; text-decoration: none;">Back to Home</a>
     </div>
     <footer class="app-footer">© 2026 Sir Chris | Developed with ❤️ <a class="facebook-link" href="https://www.facebook.com/sirchrisperegrino" target="_blank" rel="noopener noreferrer" aria-label="Visit Sir Chris on Facebook" title="Facebook">f</a></footer>
+
+    <script>
+        const bgToggle = document.getElementById('bg-toggle');
+        const themeToggle = document.getElementById('theme-toggle');
+        let bgIndex = 1;
+
+        function applyBackground() {
+            document.body.style.backgroundImage = 'url("../assets/background-images/bg' + bgIndex + '.png")';
+        }
+
+        function updateThemeToggleLabel() {
+            const isDark = document.body.classList.contains('dark-mode');
+            if (themeToggle) {
+                themeToggle.title = isDark ? 'Switch to Light' : 'Switch to Dark';
+                themeToggle.textContent = isDark ? '☀' : '☾';
+            }
+        }
+
+        if (bgToggle) {
+            bgToggle.addEventListener('click', () => {
+                bgIndex = bgIndex % 10 + 1;
+                applyBackground();
+            });
+        }
+
+        if (themeToggle) {
+            themeToggle.addEventListener('click', () => {
+                document.body.classList.toggle('dark-mode');
+                updateThemeToggleLabel();
+            });
+        }
+
+        applyBackground();
+        updateThemeToggleLabel();
+    </script>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="../assets/supabase-client.js?v=1.0.0"></script>

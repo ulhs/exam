@@ -121,6 +121,66 @@
             overflow-y: auto;
             margin-top: 15px;
         }
+        .dashboard-actions {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 20px;
+            gap: 15px;
+        }
+        @media (max-width: 700px) {
+            .dashboard-container {
+                width: 96%;
+                padding: 16px 12px;
+                margin: 12px auto 60px;
+                border-radius: 12px;
+            }
+            .section {
+                margin-bottom: 20px;
+                padding-bottom: 14px;
+            }
+            .section h2 {
+                font-size: 1.2rem;
+            }
+            .admin-controls {
+                gap: 12px;
+            }
+            .form-group input,
+            .form-group select,
+            .reset-select {
+                font-size: 16px;
+                width: 100%;
+            }
+            .reset-group {
+                flex-direction: column;
+                align-items: stretch;
+            }
+            .reset-group > * {
+                width: 100%;
+            }
+            .results-table-container {
+                overflow-x: auto;
+            }
+            table {
+                min-width: 620px;
+                font-size: 0.75rem;
+            }
+            th, td {
+                padding: 8px 6px;
+            }
+            .dashboard-actions {
+                flex-direction: column;
+                align-items: stretch;
+                gap: 10px;
+            }
+            .dashboard-actions .btn,
+            .dashboard-actions a.btn {
+                width: 100%;
+                margin: 0 !important;
+                display: block;
+                text-align: center;
+            }
+        }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="../assets/supabase-client.js?v=1.0.0"></script>
@@ -269,7 +329,7 @@
             </div>
         </div>
 
-        <div style="display: flex; justify-content: space-between; align-items: center; margin-top: 20px; gap: 15px;">
+        <div class="dashboard-actions">
             <button onclick="logout()" class="btn logout-btn" style="flex: 1; margin: 0;">Logout</button>
             <a href="../index.html" class="btn g11" style="flex: 1; margin: 0; text-align: center;">Back to Student Portal</a>
         </div>
