@@ -46,18 +46,40 @@ const config = window.QUIZ_CONFIG || {
     grade: "10",
     scoreKey: "g10_scores",
     addedStudentsKey: "added_students_g10",
-    examTitle: "Term 1 Grade 10 - VE Examination"
+    examTitle: "Term 1 Grade 10 Examination"
 };
-const isTleExam = config.grade === "9-tle";
+const requestedTerm = new URLSearchParams(window.location.search).get("term") ?? "1";
+const isValidTerm = ["1", "2", "3"].includes(requestedTerm);
+const requestedSubjectCode = new URLSearchParams(window.location.search).get("subject");
+config.term = isValidTerm ? Number(requestedTerm) : null;
+const sectionsByGrade = {
+    "7": { salazar: "Salazar", balunto: "Balunto" },
+    "8": { cuachon: "Cuachon", diama: "Diama" },
+    "9": { aguas: "Aguas", laogan: "Laogan" },
+    "10": { capili: "Capili" },
+    "11": { academics: "Academics", techpro: "TechPro" },
+    "12": { humss: "HUMSS", fcs: "FCS", css: "CSS" }
+};
+const examSections = sectionsByGrade[config.grade] || {};
+config.examTitle = isValidTerm
+    ? config.examTitle.replace(/^Term 1\b/, `Term ${config.term}`)
+    : "Invalid examination term";
+const isTleExam = config.grade === "9" && requestedSubjectCode === "tle";
 const uiText = isTleExam ? {
-    enterName: "Enter your name to start ",
-    namePlaceholder: "Your full name",
+    enterName: "Sign in to start ",
+    studentIdPlaceholder: "Student ID Number",
+    pinPlaceholder: "8-digit PIN",
+    newPinPlaceholder: "Choose a new 8-digit PIN",
+    confirmPinPlaceholder: "Confirm new PIN",
+    changePinButton: "Change PIN and Continue",
+    pinChangeRequired: "First use: choose a new PIN to continue.",
+    pinMismatch: "PINs must match and contain 8 digits.",
     start: "Start",
     official: "Official Assessment",
     selfCheck: "Self-Check Mode",
     modePlaceholder: "Select exam mode",
     modeAriaLabel: "Exam mode",
-    keyboardTip: "Tip: Press <b>Alt + N</b> for ñ or <b>Alt + Shift + N</b> for Ñ",
+    keyboardTip: "Enter your Student ID Number and 8-digit PIN. First-time sign-in requires a new PIN.",
     question: "Question",
     score: "Score",
     confirm: "Are you sure about your answer to Question #",
@@ -77,14 +99,20 @@ const uiText = isTleExam ? {
     noQuestions: "Error: No questions found. Please contact your teacher.",
     timeLeft: "Time Left"
 } : {
-    enterName: "Ilagay ang pangalan mo para simulan ang ",
-    namePlaceholder: "Buong pangalan",
+    enterName: "Mag-sign in para simulan ang ",
+    studentIdPlaceholder: "Student ID Number",
+    pinPlaceholder: "8-digit na PIN",
+    newPinPlaceholder: "Pumili ng bagong 8-digit na PIN",
+    confirmPinPlaceholder: "Kumpirmahin ang bagong PIN",
+    changePinButton: "Palitan ang PIN at Magpatuloy",
+    pinChangeRequired: "Unang gamit: pumili ng bagong PIN bago magpatuloy.",
+    pinMismatch: "Dapat magkapareho ang mga PIN at may 8 digit.",
     start: "Magsimula",
     official: "Opisyal na Pagsusulit",
     selfCheck: "Self-Check Mode",
     modePlaceholder: "Pumili ng mode ng pagsusulit",
     modeAriaLabel: "Mode ng pagsusulit",
-    keyboardTip: "Tip: Pindutin ang <b>Alt + N</b> para sa ñ o <b>Alt + Shift + N</b> para sa Ñ",
+    keyboardTip: "Ilagay ang Student ID Number at 8-digit na PIN. Sa unang pag-sign in, pumili ng bagong PIN.",
     question: "Tanong",
     score: "Puntos",
     confirm: "Sigurado ka ba sa sagot mo sa Tanong #",
@@ -104,7 +132,10 @@ const uiText = isTleExam ? {
     noQuestions: "Walang nahanap na mga tanong. Makipag-ugnayan sa iyong guro.",
     timeLeft: "Natitirang Oras"
 };
-if (backBtn) backBtn.textContent = isTleExam ? "Back to Menu" : "Bumalik sa Menu";
+if (backBtn) {
+    backBtn.textContent = isTleExam ? "Back to Menu" : "Bumalik sa Menu";
+    backBtn.href = `../index.html?term=${config.term || 1}`;
+}
 const loaderTextEl = loaderEl ? loaderEl.querySelector(".loader-text") : null;
 if (loaderTextEl) loaderTextEl.textContent = isTleExam ? "Loading..." : "Naglo-load...";
 
@@ -113,6 +144,16 @@ function showLoader() {
 }
 function hideLoader() {
     if (loaderEl) loaderEl.style.display = "none";
+}
+
+function examStartErrorMessage(error) {
+    const message = error?.message || "Unknown error";
+    if (error?.code === "anonymous_provider_disabled" || /anonymous sign-ins are disabled/i.test(message)) {
+        return isTleExam
+            ? "Student sign-in is unavailable. Ask the administrator to enable Anonymous Sign-Ins in Supabase Authentication, then try again."
+            : "Hindi naka-enable ang anonymous sign-in ng estudyante. Ipa-enable sa administrator ang Anonymous Sign-Ins sa Supabase Authentication, saka subukan muli.";
+    }
+    return `${uiText.startError}\n\n${message}`;
 }
 
 let current = 0;
@@ -168,18 +209,59 @@ function shuffleQuestions(items) {
     return shuffled;
 }
 
-function showNameForm() {
+async function showNameForm() {
     questionEl.textContent = uiText.enterName + config.examTitle;
     optionsContainer.innerHTML = "";
     const input = document.createElement("input");
     input.type = "text";
-    input.placeholder = uiText.namePlaceholder;
+    input.placeholder = uiText.studentIdPlaceholder;
+    input.setAttribute("aria-label", uiText.studentIdPlaceholder);
     input.className = "name-input";
+    input.autocomplete = "off";
+    input.maxLength = 32;
+    const pinInput = document.createElement("input");
+    pinInput.type = "password";
+    pinInput.placeholder = uiText.pinPlaceholder;
+    pinInput.setAttribute("aria-label", uiText.pinPlaceholder);
+    pinInput.className = "name-input";
+    pinInput.inputMode = "numeric";
+    pinInput.autocomplete = "current-password";
+    pinInput.maxLength = 8;
+    const pinChangeFields = document.createElement("div");
+    pinChangeFields.style.display = "none";
+    const newPinInput = document.createElement("input");
+    newPinInput.type = "password";
+    newPinInput.placeholder = uiText.newPinPlaceholder;
+    newPinInput.setAttribute("aria-label", uiText.newPinPlaceholder);
+    newPinInput.className = "name-input";
+    newPinInput.inputMode = "numeric";
+    newPinInput.autocomplete = "new-password";
+    newPinInput.maxLength = 8;
+    const confirmPinInput = document.createElement("input");
+    confirmPinInput.type = "password";
+    confirmPinInput.placeholder = uiText.confirmPinPlaceholder;
+    confirmPinInput.setAttribute("aria-label", uiText.confirmPinPlaceholder);
+    confirmPinInput.className = "name-input";
+    confirmPinInput.inputMode = "numeric";
+    confirmPinInput.autocomplete = "new-password";
+    confirmPinInput.maxLength = 8;
+    pinChangeFields.append(newPinInput, confirmPinInput);
+    let requiresPinChange = false;
+    let currentPin = "";
+
     const startBtn = document.createElement("button");
     startBtn.textContent = uiText.start;
     startBtn.className = "start-btn";
     startBtn.disabled = true;
     startBtn.style.marginTop = "10px";
+
+    const subjectField = document.createElement("div");
+    subjectField.className = "mode-field";
+    const subjectSelect = document.createElement("select");
+    subjectSelect.className = "mode-select";
+    subjectSelect.setAttribute("aria-label", isTleExam ? "Subject" : "Asignatura");
+    subjectSelect.innerHTML = `<option value="" selected disabled>${isTleExam ? "Loading subjects..." : "Kinukuha ang mga asignatura..."}</option>`;
+    subjectField.appendChild(subjectSelect);
 
     const modeField = document.createElement("div");
     modeField.className = "mode-field";
@@ -200,19 +282,53 @@ function showNameForm() {
     modeField.appendChild(modeIcon);
     modeField.appendChild(modeSelect);
 
+    const sectionField = document.createElement("div");
+    sectionField.className = "mode-field";
+    const sectionSelect = document.createElement("select");
+    sectionSelect.className = "mode-select";
+    sectionSelect.setAttribute("aria-label", isTleExam ? "Class section" : "Seksyon ng klase");
+    sectionSelect.innerHTML = `<option value="" selected disabled>${isTleExam ? "Select your section" : "Piliin ang seksyon"}</option>`;
+    Object.entries(examSections).forEach(([value, label]) => {
+        const option = document.createElement("option");
+        option.value = value;
+        option.textContent = label;
+        sectionSelect.appendChild(option);
+    });
+    sectionField.appendChild(sectionSelect);
+
     const updateStartButtonState = () => {
-        startBtn.disabled = !modeSelect.value;
+        const pinFieldsValid = requiresPinChange
+            ? /^\d{8}$/.test(newPinInput.value) && newPinInput.value === confirmPinInput.value &&
+                newPinInput.value !== input.value.trim() && newPinInput.value !== currentPin
+            : /^\d{8}$/.test(pinInput.value);
+        startBtn.disabled = !input.value.trim() || !pinFieldsValid || !subjectSelect.value ||
+            !modeSelect.value || !sectionSelect.value || !isValidTerm;
     };
     modeSelect.addEventListener("change", updateStartButtonState);
+    sectionSelect.addEventListener("change", updateStartButtonState);
+    [input, pinInput, newPinInput, confirmPinInput].forEach((field) => field.addEventListener("input", updateStartButtonState));
+    subjectSelect.addEventListener("change", () => {
+        const subjectName = subjectSelect.selectedOptions[0]?.textContent || "";
+        config.subjectCode = subjectSelect.value;
+        config.examTitle = `Term ${config.term || 1} Grade ${config.grade} ${subjectName} Examination`;
+        questionEl.textContent = uiText.enterName + config.examTitle;
+        updateStartButtonState();
+    });
     updateStartButtonState();
 
     const enyeHint = document.createElement("small");
-    enyeHint.innerHTML = uiText.keyboardTip;
+    enyeHint.innerHTML = isValidTerm
+        ? uiText.keyboardTip
+        : "Invalid examination term. Return to the portal and select a term.";
     enyeHint.style.display = "block";
     enyeHint.style.marginTop = "8px";
     enyeHint.style.color = "#666";
 
     optionsContainer.appendChild(input);
+    optionsContainer.appendChild(pinInput);
+    optionsContainer.appendChild(pinChangeFields);
+    optionsContainer.appendChild(subjectField);
+    optionsContainer.appendChild(sectionField);
     optionsContainer.appendChild(modeField);
     optionsContainer.appendChild(startBtn);
     optionsContainer.appendChild(enyeHint);
@@ -221,31 +337,51 @@ function showNameForm() {
     nameInputEl = input;
     startBtnEl = startBtn;
 
-    input.addEventListener("keydown", (e) => {
-        // Alt + N shortcut for ñ/Ñ
-        if (e.altKey && (e.key === "n" || e.key === "N")) {
-            e.preventDefault();
-            const char = e.shiftKey ? "Ñ" : "ñ";
-            const start = input.selectionStart;
-            const end = input.selectionEnd;
-            const text = input.value;
-            input.value = text.substring(0, start) + char + text.substring(end);
-            input.selectionStart = input.selectionEnd = start + 1;
-            return;
+    const { data: subjects, error: subjectsError } = await supabaseClient
+        .from("exam_subjects")
+        .select("subject_code, subject_name")
+        .eq("grade", config.grade)
+        .eq("is_active", true)
+        .order("sort_order")
+        .order("subject_name");
+    subjectSelect.replaceChildren();
+    if (subjectsError || !subjects?.length) {
+        subjectSelect.disabled = true;
+        subjectSelect.add(new Option(isTleExam ? "No active subjects" : "Walang aktibong asignatura", ""));
+        enyeHint.textContent = "Ask the administrator to add or activate the subject for this grade.";
+    } else {
+        subjectSelect.add(new Option(isTleExam ? "Select a subject" : "Pumili ng asignatura", ""));
+        subjects.forEach((subject) => {
+            subjectSelect.add(new Option(subject.subject_name, subject.subject_code));
+        });
+        if (subjects.some((subject) => subject.subject_code === requestedSubjectCode)) {
+            subjectSelect.value = requestedSubjectCode;
+            subjectSelect.dispatchEvent(new Event("change"));
         }
+    }
+    updateStartButtonState();
+
+    input.addEventListener("keydown", (e) => {
         if (e.key === "Enter") {
             startBtn.click();
         }
     });
     startBtn.addEventListener("click", async () => {
-        const val = (input.value || "").trim();
-        if (!val) {
+        const studentIdNumber = (input.value || "").trim();
+        if (!studentIdNumber || (!requiresPinChange && !/^\d{8}$/.test(pinInput.value))) {
             input.style.borderColor = "#e74c3c";
             input.focus();
             return;
         }
 
         const selectedMode = modeSelect.value;
+        const selectedSection = sectionSelect.value;
+        if (!selectedSection) {
+            sectionSelect.classList.add("invalid");
+            sectionSelect.focus();
+            setTimeout(() => sectionSelect.classList.remove("invalid"), 700);
+            return;
+        }
         if (!selectedMode) {
             modeSelect.classList.add("invalid");
             modeSelect.focus();
@@ -254,6 +390,7 @@ function showNameForm() {
         }
 
         showLoader();
+        startBtn.disabled = true;
         try {
             const auth = await supabaseClient.auth.getSession();
             if (!auth.data.session) {
@@ -261,16 +398,72 @@ function showNameForm() {
                 if (signIn.error) throw signIn.error;
             }
 
+            let identity;
+            if (requiresPinChange) {
+                if (!/^\d{8}$/.test(newPinInput.value) || newPinInput.value !== confirmPinInput.value ||
+                    newPinInput.value === studentIdNumber || newPinInput.value === currentPin) {
+                    throw new Error(uiText.pinMismatch);
+                }
+                const newPin = newPinInput.value;
+                identity = await invokeSupabaseFunction("student-auth", {
+                    action: "change-pin",
+                    student_id_number: studentIdNumber,
+                    studentId: studentIdNumber,
+                    currentPin,
+                    newPin,
+                });
+                requiresPinChange = false;
+                currentPin = newPin;
+                pinInput.value = newPin;
+                pinInput.disabled = false;
+                pinInput.style.display = "";
+                pinChangeFields.style.display = "none";
+                newPinInput.value = "";
+                confirmPinInput.value = "";
+                startBtn.textContent = uiText.start;
+                questionEl.textContent = uiText.enterName + config.examTitle;
+            } else {
+                identity = await invokeSupabaseFunction("student-auth", {
+                    action: "verify-pin",
+                    student_id_number: studentIdNumber,
+                    studentId: studentIdNumber,
+                    pin: pinInput.value,
+                    grade: config.grade,
+                    section: selectedSection,
+                });
+                if (identity.requiresPinChange) {
+                    requiresPinChange = true;
+                    currentPin = pinInput.value;
+                    input.disabled = true;
+                    pinInput.disabled = true;
+                    pinInput.style.display = "none";
+                    newPinInput.required = true;
+                    confirmPinInput.required = true;
+                    pinChangeFields.style.display = "grid";
+                    startBtn.textContent = uiText.changePinButton;
+                    questionEl.textContent = uiText.pinChangeRequired;
+                    pinInput.value = "";
+                    updateStartButtonState();
+                    hideLoader();
+                    return;
+                }
+            }
+
+            const timerSettings = await loadSharedTimerSettings();
             assessmentMode = selectedMode;
             const exam = await invokeSupabaseFunction(assessmentMode === "self-check" ? "self-check" : "start-exam", {
                 grade: config.grade,
-                studentName: val
+                subjectCode: subjectSelect.value,
+                section: selectedSection,
+                term: config.term,
+                student_id_number: studentIdNumber,
+                studentId: studentIdNumber,
             });
             examSessionId = exam.sessionId || null;
             submittedAnswers = [];
             submittedScore = null;
             questions = shuffleQuestions(exam.questions);
-            studentName = exam.displayName;
+            studentName = identity.displayName || exam.displayName;
             if (nameBadge) {
                 nameBadge.textContent = studentName;
                 nameBadge.style.display = "inline-block";
@@ -284,11 +477,12 @@ function showNameForm() {
             nameInputEl = null;
             startBtnEl = null;
             isQuizActive = true;
-            startTimer();
+            startTimer(timerSettings);
             renderQuestion();
         } catch (e) {
             console.error("Exam start failed:", e);
-            alert(uiText.startError + "\n\n" + (e.message || "Unknown error"));
+            alert(e.message === uiText.pinMismatch ? e.message : examStartErrorMessage(e));
+            startBtn.disabled = false;
         }
         hideLoader();
     });
@@ -362,6 +556,17 @@ async function showFinalScore() {
         return;
     }
 
+    try {
+        await invokeSupabaseFunction("student-auth", { action: "logout" });
+    } catch (error) {
+        console.warn("Could not revoke student verification after exam completion");
+    }
+    try {
+        await supabaseClient.auth.signOut();
+    } catch (error) {
+        console.warn("Could not clear the local student session after exam completion");
+    }
+
     let scoreColor = "#e74c3c";
     if (score > 40) scoreColor = "#27ae60";
     else if (score > 30) scoreColor = "#2980b9";
@@ -408,27 +613,32 @@ async function showFinalScore() {
     repeatBtn.style.background = "linear-gradient(135deg, #6dd5ed, #2193b0)";
     repeatBtn.style.color = "white";
     repeatBtn.style.border = "none";
-    repeatBtn.onclick = () => {
+    repeatBtn.onclick = async () => {
         const repeatMessage = assessmentMode === "self-check"
             ? uiText.repeatSelfCheck
             : uiText.repeatOfficial;
-        if (confirm(repeatMessage)) {
-            invokeSupabaseFunction(assessmentMode === "self-check" ? "self-check" : "start-exam", {
+        if (!confirm(repeatMessage)) return;
+
+        try {
+            const timerSettings = await loadSharedTimerSettings();
+            const exam = await invokeSupabaseFunction(assessmentMode === "self-check" ? "self-check" : "start-exam", {
                 grade: config.grade,
+                term: config.term,
                 studentName
-            }).then((exam) => {
-                examSessionId = exam.sessionId || null;
-                questions = shuffleQuestions(exam.questions);
-                submittedAnswers = [];
-                submittedScore = null;
-                score = 0;
-                current = 0;
-                hasSubmitted = false;
-                renderQuestion();
-            }).catch((error) => {
-                console.error("Repeat exam start failed:", error);
-                alert("Unable to start another exam attempt. Please contact your teacher.");
             });
+            examSessionId = exam.sessionId || null;
+            questions = shuffleQuestions(exam.questions);
+            submittedAnswers = [];
+            submittedScore = null;
+            score = 0;
+            current = 0;
+            hasSubmitted = false;
+            isQuizActive = true;
+            startTimer(timerSettings);
+            renderQuestion();
+        } catch (error) {
+            console.error("Repeat exam start failed:", error);
+            alert("Unable to start another exam attempt. Please contact your teacher.");
         }
     };
     optionsContainer.appendChild(repeatBtn);
@@ -688,7 +898,10 @@ function handleKeyShortcuts(e) {
     }
 }
 
-showNameForm();
+showNameForm().catch((error) => {
+    console.error("Exam options could not be loaded:", error);
+    questionEl.textContent = "Exam options could not be loaded. Return to the portal or contact your teacher.";
+});
 
 if (backBtn) {
     backBtn.addEventListener("click", (e) => {
@@ -894,8 +1107,22 @@ function parseTxtQuestions(text) {
 
 document.addEventListener("keydown", handleKeyShortcuts);
 
-function startTimer() {
-    const settings = JSON.parse(localStorage.getItem('quiz_timer_settings')) || {};
+async function loadSharedTimerSettings() {
+    const { data, error } = await supabaseClient
+        .from('quiz_settings')
+        .select('timer_enabled, duration_minutes, warning_minutes')
+        .eq('id', 1)
+        .maybeSingle();
+    if (error) throw error;
+
+    return {
+        enabled: data?.timer_enabled ?? false,
+        duration: data?.duration_minutes ?? 30,
+        warning: data?.warning_minutes ?? 5
+    };
+}
+
+function startTimer(settings) {
     if (!settings.enabled) {
         timerEl.style.display = 'none';
         progressBarContainer.style.display = 'none';

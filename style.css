@@ -12,6 +12,20 @@ body {
     background-repeat: no-repeat;
 }
 
+body.footer-page {
+    box-sizing: border-box;
+    min-height: 100vh;
+    min-height: 100svh;
+    flex-direction: column;
+    justify-content: space-between;
+    align-items: center;
+    padding: 16px 0 8px;
+}
+
+body.footer-page > .container {
+    margin: auto;
+}
+
 .container {
     background: white;
     padding: 3rem;
@@ -281,10 +295,6 @@ body {
     }
 
     .app-footer {
-        width: calc(100% - 24px);
-        left: 12px;
-        bottom: 8px;
-        transform: none;
         font-size: 0.72rem;
     }
 }
@@ -552,17 +562,17 @@ body {
 }
 
 .app-footer {
-    position: fixed;
-    bottom: 10px;
-    left: 50%;
-    transform: translateX(-50%);
+    position: static;
+    box-sizing: border-box;
+    width: fit-content;
+    max-width: calc(100% - 24px);
+    margin: 12px auto 0;
     background: rgba(255,255,255,0.9);
     color: #333;
     border: 1px solid #ddd;
     padding: 6px 12px;
     border-radius: 8px;
     font-size: 0.9rem;
-    z-index: 999;
     box-shadow: 0 4px 12px rgba(0,0,0,0.08);
 }
 

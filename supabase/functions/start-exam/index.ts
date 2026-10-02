@@ -1,30 +1,32 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
+import { examGrades, examStoragePrefix, isValidExamSection, legacyExamPaths } from "../_shared/exam-sections.ts";
+import { getVerifiedStudent } from "../_shared/verified-student.ts";
+import { readStudentIdNumber, resolveStudentIdNumber } from "../_shared/student-id-number.ts";
+import { getActiveRosterStudent } from "../_shared/student-roster.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const serviceRoleKey = Deno.env.get("EXAM_SERVICE_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 if (!serviceRoleKey) throw new Error("Missing service-role key configuration");
 const adminClient = createClient(supabaseUrl, serviceRoleKey);
-const allowedGrades = new Set(["7", "8", "9", "9-tle", "10"]);
 
-function normalizeName(value: string) {
-  return value.trim().toLocaleLowerCase().normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/[^a-z0-9\s]/g, "")
-    .replace(/\s+/g, " ");
-}
-
-async function readJson(bucket: string, path: string) {
-  const { data, error } = await adminClient.storage.from(bucket).download(path);
+async function readJson(bucket: string, path: string, legacyPaths: string[] = []) {
+  let { data, error } = await adminClient.storage.from(bucket).download(path);
+  for (const legacyPath of legacyPaths) {
+    if (!error) break;
+    const fallback = await adminClient.storage.from(bucket).download(legacyPath);
+    data = fallback.data;
+    error = fallback.error;
+  }
   if (error) {
     console.error("Storage download failed", {
       bucket,
       path,
       status: error.status,
-      code: error.code,
     });
     throw error;
   }
+  if (!data) throw new Error("Storage response did not include file content");
   return JSON.parse(await data.text());
 }
 
@@ -41,20 +43,50 @@ Deno.serve(async (request) => {
   const { data: { user }, error: userError } = await userClient.auth.getUser();
   if (userError || !user) return jsonResponse({ error: "Unauthorized" }, 401);
 
-  const { grade, studentName } = await request.json();
-  if (typeof grade !== "string" || !allowedGrades.has(grade) || typeof studentName !== "string") {
+    const body = await request.json();
+    const { grade, subjectCode, section: requestedSection, term: requestedTerm } = body;
+    const requestedStudentId = readStudentIdNumber(body);
+    const section = requestedSection === undefined ? "general" : requestedSection;
+  const term = requestedTerm === undefined ? 1 : requestedTerm;
+      if (typeof grade !== "string" || !examGrades.has(grade) || typeof subjectCode !== "string" ||
+        typeof section !== "string" ||
+      !isValidExamSection(grade, section) ||
+      !Number.isInteger(term) || ![1, 2, 3].includes(term) || !requestedStudentId) {
     return jsonResponse({ error: "Invalid exam request" }, 400);
   }
 
   try {
-    const storageGrade = `grade${grade}`;
-    const roster = await readJson("student-data-private", `${storageGrade}/roster.json`);
-    const student = roster.find((entry: { displayName?: string; active?: boolean }) =>
-      entry.active !== false && normalizeName(entry.displayName ?? "") === normalizeName(studentName)
+    const studentIdNumber = await resolveStudentIdNumber(
+      adminClient,
+      requestedStudentId,
+      grade,
+      section,
     );
-    if (!student) return jsonResponse({ error: "Student could not be verified" }, 403);
+    const { data: subject, error: subjectError } = await adminClient.from("exam_subjects")
+      .select("subject_code").eq("grade", grade).eq("subject_code", subjectCode)
+      .eq("is_active", true).maybeSingle();
+    if (subjectError) throw subjectError;
+    if (!subject) return jsonResponse({ error: "Subject is not available for this grade" }, 400);
 
-    const questions = await readJson("exam-content-private", `${storageGrade}/questions.json`);
+    const verifiedStudent = await getVerifiedStudent(adminClient, user.id, grade, section);
+    if (!verifiedStudent || verifiedStudent.studentIdNumber !== studentIdNumber) {
+      return jsonResponse({ error: "Student ID Number or PIN could not be verified" }, 403);
+    }
+
+    const storageGrade = examStoragePrefix(grade, subjectCode, section);
+    const student = await getActiveRosterStudent(
+      adminClient,
+      verifiedStudent.studentIdNumber,
+      grade,
+      section,
+    );
+    if (!student) return jsonResponse({ error: "Student ID Number or PIN could not be verified" }, 403);
+
+    const questions = await readJson(
+      "exam-content-private",
+      `${storageGrade}/term${term}/questions.json`,
+      legacyExamPaths(grade, subjectCode, section, term, "questions.json"),
+    );
     if (!Array.isArray(questions) || questions.length === 0) {
       return jsonResponse({ error: "Exam is unavailable" }, 503);
     }
@@ -64,8 +96,11 @@ Deno.serve(async (request) => {
       .insert({
         user_id: user.id,
         grade,
-        student_id: student.studentId,
-        student_name: student.displayName,
+        subject_code: subjectCode,
+        section,
+        term,
+        student_id_number: verifiedStudent.studentIdNumber,
+        student_name: student.full_name,
         assessment_mode: "official",
       })
       .select("id")
@@ -74,8 +109,9 @@ Deno.serve(async (request) => {
 
     return jsonResponse({
       sessionId: session.id,
-      studentId: student.studentId,
-      displayName: student.displayName,
+      student_id_number: verifiedStudent.studentIdNumber,
+      studentId: verifiedStudent.studentIdNumber,
+      displayName: student.full_name,
       questions: questions.map((question: { id: string; question: string; options: string[] }) => ({
         id: question.id,
         q: question.question,

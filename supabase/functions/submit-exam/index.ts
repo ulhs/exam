@@ -1,14 +1,22 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
+import { examStoragePrefix, legacyExamPaths } from "../_shared/exam-sections.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const serviceRoleKey = Deno.env.get("EXAM_SERVICE_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 if (!serviceRoleKey) throw new Error("Missing service-role key configuration");
 const adminClient = createClient(supabaseUrl, serviceRoleKey);
 
-async function readJson(bucket: string, path: string) {
-  const { data, error } = await adminClient.storage.from(bucket).download(path);
+async function readJson(bucket: string, path: string, legacyPaths: string[] = []) {
+  let { data, error } = await adminClient.storage.from(bucket).download(path);
+  for (const legacyPath of legacyPaths) {
+    if (!error) break;
+    const fallback = await adminClient.storage.from(bucket).download(legacyPath);
+    data = fallback.data;
+    error = fallback.error;
+  }
   if (error) throw error;
+  if (!data) throw new Error("Storage response did not include file content");
   return JSON.parse(await data.text());
 }
 
@@ -32,7 +40,7 @@ Deno.serve(async (request) => {
   try {
     const { data: session, error: sessionError } = await adminClient
       .from("exam_sessions")
-      .select("id, user_id, grade, student_id, student_name, assessment_mode, submitted_at")
+      .select("id, user_id, grade, subject_code, section, term, student_id_number, student_name, assessment_mode, submitted_at")
       .eq("id", sessionId)
       .eq("user_id", user.id)
       .single();
@@ -40,10 +48,18 @@ Deno.serve(async (request) => {
       return jsonResponse({ error: "Invalid or already submitted session" }, 409);
     }
 
-    const storageGrade = `grade${session.grade}`;
+    const storageGrade = examStoragePrefix(session.grade, session.subject_code, session.section);
     const [questions, answerKey] = await Promise.all([
-      readJson("exam-content-private", `${storageGrade}/questions.json`),
-      readJson("answer-keys-private", `${storageGrade}/answer-key.json`),
+      readJson(
+        "exam-content-private",
+        `${storageGrade}/term${session.term}/questions.json`,
+        legacyExamPaths(session.grade, session.subject_code, session.section, session.term, "questions.json"),
+      ),
+      readJson(
+        "answer-keys-private",
+        `${storageGrade}/term${session.term}/answer-key.json`,
+        legacyExamPaths(session.grade, session.subject_code, session.section, session.term, "answer-key.json"),
+      ),
     ]);
     if (!Array.isArray(questions) || !answerKey || typeof answerKey !== "object") {
       return jsonResponse({ error: "Exam is unavailable" }, 503);
@@ -75,7 +91,10 @@ Deno.serve(async (request) => {
       session_id: session.id,
       user_id: user.id,
       grade: session.grade,
-      student_id: session.student_id,
+      subject_code: session.subject_code,
+      section: session.section,
+      term: session.term,
+      student_id_number: session.student_id_number,
       student_name: session.student_name,
       assessment_mode: session.assessment_mode,
       score,

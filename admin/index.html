@@ -3,43 +3,78 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Admin Login - Assessment Portal</title>
+    <title>Teacher / Admin Login - Assessment Portal</title>
     <link rel="icon" type="image/png" href="../assets/ulhs-logo.png">
-    <link rel="stylesheet" href="../style.css?v=1.4.1">
+    <link rel="stylesheet" href="../style.css?v=1.4.2">
     <style>
         .login-form {
             display: flex;
             flex-direction: column;
             gap: 15px;
         }
-        .login-form input {
+        .login-form input,
+        .recovery-form input {
             padding: 12px;
             border: 1px solid #ddd;
             border-radius: 8px;
             font-size: 1rem;
+        }
+        .login-form[hidden],
+        .recovery-form[hidden] {
+            display: none;
         }
         .error-msg {
             color: #e74c3c;
             font-size: 0.9rem;
             display: none;
         }
+        .success-msg {
+            color: #18794e;
+            font-size: 0.9rem;
+            display: none;
+        }
+        .text-button {
+            padding: 0;
+            border: 0;
+            background: none;
+            color: #315f9b;
+            cursor: pointer;
+            font: inherit;
+            text-decoration: underline;
+        }
+        .back-exam-btn {
+            display: inline-block;
+            margin: 20px 0 0;
+            background: linear-gradient(135deg, #147d72, #126455);
+            box-shadow: 0 4px 12px rgba(18, 100, 85, 0.24);
+        }
     </style>
 </head>
-<body>
+<body class="footer-page">
     <div id="top-right-ui">
         <button id="bg-toggle" class="fab" title="Change Background">BG</button>
         <button id="theme-toggle" class="fab" title="Switch to Dark">☾</button>
     </div>
     <div class="container">
         <img src="../assets/ulhs-logo.png" alt="School Logo" class="school-logo" />
-        <h1>Admin Login <br><p style="font-size: 14px;">(for Sir Chris only)</p></h1>
-        <div class="login-form">
-            <input type="email" id="email" placeholder="Admin email" autocomplete="username" autofocus>
+        <h1>Teacher / Admin Login</h1>
+        <div id="login-form" class="login-form">
+            <input type="email" id="email" placeholder="Authorized email" autocomplete="username" autofocus required>
             <input type="password" id="password" placeholder="Password" autocomplete="current-password">
-            <p id="error" class="error-msg">Invalid admin credentials.</p>
+            <p id="error" class="error-msg">Sign-in failed or this account has no assigned workspace.</p>
+            <p id="login-success" class="success-msg" role="status" aria-live="polite"></p>
             <button id="login-btn" class="btn g7">Login</button>
+            <button type="button" id="forgot-password" class="text-button">Forgot password?</button>
         </div>
-        <a href="../index.html" style="display: block; margin-top: 20px; color: #666; text-decoration: none;">Back to Home</a>
+        <div id="recovery-form" class="login-form recovery-form" hidden>
+            <input type="password" id="new-password" placeholder="New password" autocomplete="new-password" minlength="6" required>
+            <input type="password" id="confirm-password" placeholder="Confirm new password" autocomplete="new-password" minlength="6" required>
+            <p id="recovery-error" class="error-msg" role="alert"></p>
+            <p id="recovery-status" class="success-msg" role="status" aria-live="polite"></p>
+            <button id="save-password" class="btn g7">Save new password</button>
+            <button type="button" id="back-to-login" class="text-button">Back to login</button>
+        </div>
+        <a href="../index.html" class="btn back-exam-btn">Back to Term Examination</a>
     </div>
     <footer class="app-footer">© 2026 Sir Chris | Developed with ❤️ <a class="facebook-link" href="https://www.facebook.com/sirchrisperegrino" target="_blank" rel="noopener noreferrer" aria-label="Visit Sir Chris on Facebook" title="Facebook">f</a></footer>
 
@@ -85,24 +120,135 @@
         const emailInput = document.getElementById('email');
         const passwordInput = document.getElementById('password');
         const errorMsg = document.getElementById('error');
+        const loginForm = document.getElementById('login-form');
+        const recoveryForm = document.getElementById('recovery-form');
+        const recoveryError = document.getElementById('recovery-error');
+        const recoveryStatus = document.getElementById('recovery-status');
+        const loginSuccess = document.getElementById('login-success');
+
+        function showRecoveryForm() {
+            loginForm.hidden = true;
+            recoveryForm.hidden = false;
+        }
+
+        function showLoginForm() {
+            recoveryForm.hidden = true;
+            loginForm.hidden = false;
+        }
 
         async function doLogin() {
-            const { error } = await supabaseClient.auth.signInWithPassword({
-                email: emailInput.value.trim(),
-                password: passwordInput.value
-            });
-            if (error) {
-                errorMsg.textContent = 'Invalid admin credentials.';
-                errorMsg.style.display = 'block';
-                return;
-            }
+            loginBtn.disabled = true;
+            errorMsg.style.display = 'none';
+            try {
+                const { error } = await supabaseClient.auth.signInWithPassword({
+                    email: emailInput.value.trim(),
+                    password: passwordInput.value
+                });
+                if (error) {
+                    errorMsg.textContent = 'Sign-in failed. Check your email and password.';
+                    errorMsg.style.display = 'block';
+                    return;
+                }
 
-            window.location.href = 'dashboard.html';
+                const { data: { session } } = await supabaseClient.auth.getSession();
+                if (!session) throw new Error('Sign-in did not create a session.');
+                const { data: admin, error: adminError } = await supabaseClient
+                    .from('admin_users')
+                    .select('user_id')
+                    .eq('user_id', session.user.id)
+                    .maybeSingle();
+                if (!adminError && admin) {
+                    window.location.href = 'dashboard.html';
+                    return;
+                }
+
+                const workspace = await invokeSupabaseFunction('teacher-workspace', { action: 'list' });
+                if (workspace.assignments && workspace.assignments.length) {
+                    window.location.href = 'teacher-workspace.html';
+                    return;
+                }
+
+                await supabaseClient.auth.signOut();
+                errorMsg.textContent = 'This account has no assigned teacher workspace. Contact an administrator.';
+                errorMsg.style.display = 'block';
+            } catch (loginError) {
+                console.error('Workspace access check failed:', loginError);
+                await supabaseClient.auth.signOut();
+                errorMsg.textContent = 'Could not verify this account. Please try again.';
+                errorMsg.style.display = 'block';
+            } finally {
+                loginBtn.disabled = false;
+            }
         }
 
         loginBtn.addEventListener('click', doLogin);
         passwordInput.addEventListener('keydown', (event) => {
             if (event.key === 'Enter') doLogin();
+        });
+
+        document.getElementById('forgot-password').addEventListener('click', async () => {
+            const email = emailInput.value.trim();
+            if (!email || !emailInput.checkValidity()) {
+                emailInput.reportValidity();
+                return;
+            }
+
+            const redirectTo = 'https://ulhs.github.io/exam/admin/index.html';
+            const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo });
+            showRecoveryForm();
+            if (error) {
+                recoveryError.textContent = error.message;
+                recoveryError.style.display = 'block';
+                recoveryStatus.style.display = 'none';
+                return;
+            }
+
+            recoveryError.style.display = 'none';
+            recoveryStatus.textContent = 'If an account exists for that email, a password reset link has been sent.';
+            recoveryStatus.style.display = 'block';
+        });
+
+        document.getElementById('back-to-login').addEventListener('click', showLoginForm);
+
+        document.getElementById('save-password').addEventListener('click', async (event) => {
+            event.preventDefault();
+            const newPassword = document.getElementById('new-password').value;
+            const confirmPassword = document.getElementById('confirm-password').value;
+            recoveryError.style.display = 'none';
+            recoveryStatus.style.display = 'none';
+
+            if (newPassword.length < 6) {
+                recoveryError.textContent = 'Use a password with at least 6 characters.';
+                recoveryError.style.display = 'block';
+                return;
+            }
+            if (newPassword !== confirmPassword) {
+                recoveryError.textContent = 'The passwords do not match.';
+                recoveryError.style.display = 'block';
+                return;
+            }
+
+            const { error } = await supabaseClient.auth.updateUser({ password: newPassword });
+            if (error) {
+                recoveryError.textContent = error.message;
+                recoveryError.style.display = 'block';
+                return;
+            }
+
+            await supabaseClient.auth.signOut();
+            window.history.replaceState(null, document.title, window.location.pathname);
+            showLoginForm();
+            loginSuccess.textContent = 'Password updated. Sign in with your new password.';
+            loginSuccess.style.display = 'block';
+        });
+
+        supabaseClient.auth.onAuthStateChange((event) => {
+            const recoveryType = new URLSearchParams(window.location.hash.slice(1)).get('type');
+            if (event === 'PASSWORD_RECOVERY' || recoveryType === 'recovery') {
+                showRecoveryForm();
+                recoveryStatus.textContent = 'Enter and confirm your new password.';
+                recoveryStatus.style.display = 'block';
+            }
         });
     </script>
 </body>

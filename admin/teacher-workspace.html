@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Teacher Workspace</title>
+    <link rel="icon" type="image/png" href="../assets/ulhs-logo.png">
+    <link rel="stylesheet" href="../style.css?v=1.4.2">
+    <style>
+        :root {
+            --color-subject-teal-bg: #D9F5EF;
+            --color-subject-teal-ink: #123C36;
+            --color-subject-teal-accent: #008C78;
+            --color-subject-amber-bg: #FFF0C2;
+            --color-subject-amber-ink: #493400;
+            --color-subject-amber-accent: #B56A00;
+            --color-subject-coral-bg: #FFE1DA;
+            --color-subject-coral-ink: #5A2018;
+            --color-subject-coral-accent: #C94736;
+            --color-subject-orchid-bg: #F0E3FA;
+            --color-subject-orchid-ink: #45265B;
+            --color-subject-orchid-accent: #8050A6;
+            --color-subject-lime-bg: #EDF6C8;
+            --color-subject-lime-ink: #344414;
+            --color-subject-lime-accent: #6E861D;
+            --color-subject-berry-bg: #F7E3F1;
+            --color-subject-berry-ink: #51224C;
+            --color-subject-berry-accent: #A34487;
+            --status-ready-bg: #E2F4E8;
+            --status-ready-fg: #15552F;
+            --status-missing-bg: #FFF0D8;
+            --status-missing-fg: #704000;
+        }
+        .teacher-workspace { box-sizing: border-box; width: min(1120px, calc(100% - 32px)); max-width: 1120px; margin: 24px auto; padding: 28px; text-align: left; }
+        .workspace-header, .workspace-toolbar, .workspace-tabs, .workspace-actions { display: flex; align-items: center; }
+        .workspace-header { gap: 12px; margin-bottom: 16px; }
+        .workspace-header h1 { flex: 1; margin: 0; font-size: 1.4rem; }
+        .workspace-header .school-logo { flex: none; width: 48px; height: 48px; margin: 0; }
+        .assignment-picker { margin: 4px 0 22px; }
+        .assignment-picker-heading { display: flex; align-items: end; justify-content: space-between; gap: 12px; margin-bottom: 12px; }
+        .assignment-picker-heading h2 { margin: 0; color: #263c35; font-size: 1.15rem; }
+        .assignment-picker-heading p { margin: 0 0 4px; color: #6e5a27; font-size: 0.73rem; font-weight: 800; letter-spacing: 0.09em; text-transform: uppercase; }
+        .workspace-assignment-summary { display: flex; flex-direction: column; align-items: end; gap: 4px; text-align: right; }
+        .workspace-assignment-summary span { color: #596970; font-size: 0.73rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; }
+        .workspace-assignment-summary strong { max-width: 380px; color: #164f47; font-size: 0.9rem; }
+        .assignment-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 0; padding: 0; list-style: none; }
+        .assignment-card {
+            position: relative;
+            display: flex;
+            min-width: 0;
+            min-height: 144px;
+            flex-direction: column;
+            align-items: stretch;
+            gap: 12px;
+            padding: 15px;
+            overflow: hidden;
+            border: 1px solid var(--subject-accent);
+            border-top: 5px solid var(--subject-accent);
+            border-radius: 12px;
+            background: var(--subject-bg);
+            color: var(--subject-ink);
+            text-align: left;
+            font: inherit;
+            cursor: pointer;
+            transition: box-shadow 150ms ease, transform 150ms ease, border-color 150ms ease;
+        }
+        .assignment-card:hover { transform: translateY(-2px); box-shadow: 0 8px 18px rgb(50 48 33 / 12%); }
+        .assignment-card[aria-pressed="true"] { border-color: var(--subject-accent); box-shadow: inset 0 0 0 2px var(--subject-accent), 0 5px 14px rgb(50 48 33 / 10%); }
+        .assignment-card:focus-visible { outline: 3px solid #263c35; outline-offset: 3px; }
+        .assignment-card[data-palette="teal"] { --subject-bg: var(--color-subject-teal-bg); --subject-ink: var(--color-subject-teal-ink); --subject-accent: var(--color-subject-teal-accent); }
+        .assignment-card[data-palette="amber"] { --subject-bg: var(--color-subject-amber-bg); --subject-ink: var(--color-subject-amber-ink); --subject-accent: var(--color-subject-amber-accent); }
+        .assignment-card[data-palette="coral"] { --subject-bg: var(--color-subject-coral-bg); --subject-ink: var(--color-subject-coral-ink); --subject-accent: var(--color-subject-coral-accent); }
+        .assignment-card[data-palette="orchid"] { --subject-bg: var(--color-subject-orchid-bg); --subject-ink: var(--color-subject-orchid-ink); --subject-accent: var(--color-subject-orchid-accent); }
+        .assignment-card[data-palette="lime"] { --subject-bg: var(--color-subject-lime-bg); --subject-ink: var(--color-subject-lime-ink); --subject-accent: var(--color-subject-lime-accent); }
+        .assignment-card[data-palette="berry"] { --subject-bg: var(--color-subject-berry-bg); --subject-ink: var(--color-subject-berry-ink); --subject-accent: var(--color-subject-berry-accent); }
+        .assignment-card-top, .assignment-card-meta, .assignment-card-states { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+        .assignment-card-subject { overflow: hidden; font-size: 1rem; font-weight: 800; text-overflow: ellipsis; white-space: nowrap; }
+        .assignment-card-selected, .assignment-term { flex: 0 0 auto; padding: 4px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 800; }
+        .assignment-card-selected { background: var(--subject-ink); color: white; }
+        .assignment-card-selected[hidden] { display: none; }
+        .assignment-card-meta { justify-content: flex-start; color: var(--subject-ink); font-size: 0.84rem; font-weight: 650; }
+        .assignment-term { background: rgb(255 255 255 / 68%); color: var(--subject-ink); }
+        .assignment-card-states { justify-content: flex-start; flex-wrap: wrap; margin-top: auto; }
+        .assignment-state { padding: 4px 7px; border-radius: 6px; font-size: 0.69rem; font-weight: 750; }
+        .assignment-state[data-state="ready"] { background: var(--status-ready-bg); color: var(--status-ready-fg); }
+        .assignment-state[data-state="missing"] { background: var(--status-missing-bg); color: var(--status-missing-fg); }
+        .assignment-empty { grid-column: 1 / -1; padding: 18px; border: 1px dashed #c9b98f; border-radius: 10px; background: #fff8e7; color: #493b1c; }
+        .assignment-select-state { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); }
+        .workspace-tabs { gap: 6px; overflow-x: auto; padding: 0 0 10px; border-bottom: 1px solid #dfe4e8; scrollbar-width: thin; }
+        .workspace-tab { flex: 0 0 auto; min-width: 88px; padding: 10px 14px; border: 0; border-radius: 7px; background: transparent; color: #48545e; font: inherit; font-weight: 650; cursor: pointer; }
+        .workspace-tab:hover { background: #f1f5f5; }
+        .workspace-tab[aria-selected="true"] { background: #e6f2ef; box-shadow: inset 0 -3px #126455; color: #104d42; }
+        .workspace-tab:focus-visible, .teacher-workspace button:focus-visible, .teacher-workspace a:focus-visible, .teacher-workspace select:focus-visible, .teacher-workspace input:focus-visible { outline: 3px solid #167d70; outline-offset: 2px; }
+        .workspace-panel { display: none; min-width: 0; padding-top: 18px; }
+        .workspace-panel.active { display: block; }
+        .workspace-panel h2 { margin: 0 0 12px; color: #21333a; font-size: 1.1rem; }
+        .upload-form { display: grid; gap: 16px; }
+        .upload-form label { display: block; margin-bottom: 6px; font-weight: 600; }
+        .upload-form select, .upload-form input[type="file"] { box-sizing: border-box; width: 100%; min-height: 42px; padding: 8px; }
+        .upload-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+        .upload-status { min-height: 1.5em; margin: 0; }
+        .readiness-panel, .preview-panel, .workspace-summary { padding: 16px; border: 1px solid #dfe5eb; border-radius: 10px; background: #f8fafb; }
+        .workspace-context { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 14px; padding: 14px 16px; border-left: 5px solid #008C78; border-radius: 9px; background: linear-gradient(110deg, #D9F5EF, #FFF0C2); color: #123C36; }
+        .workspace-context-label { display: block; margin-bottom: 3px; color: #405c50; font-size: 0.72rem; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; }
+        .workspace-context strong { font-size: 1rem; }
+        .readiness-panel[data-state="success"] { border-color: #90c6a1; background: #f0faf2; }
+        .readiness-panel[data-state="error"] { border-color: #e7bf78; background: #fff8e9; }
+        .readiness-head { display: flex; align-items: start; justify-content: space-between; gap: 10px; }
+        .readiness-indicator { flex: 0 0 auto; padding: 5px 9px; border-radius: 999px; background: var(--status-ready-bg); color: var(--status-ready-fg); font-size: 0.75rem; font-weight: 800; }
+        .readiness-panel[data-state="error"] .readiness-indicator { background: var(--status-missing-bg); color: var(--status-missing-fg); }
+        .readiness-panel h2, .preview-panel h2, .workspace-summary h2 { margin: 0 0 8px; font-size: 1rem; }
+        .readiness-panel p, .preview-panel p, .workspace-summary p { margin: 0 0 8px; }
+        .readiness-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 14px 0 0; padding: 0; list-style: none; }
+        .readiness-list li { display: flex; align-items: center; gap: 8px; min-width: 0; padding: 10px; border: 1px solid #dce6e2; border-radius: 7px; background: white; font-size: 0.9rem; }
+        .readiness-list li::before { content: ""; flex: 0 0 9px; width: 9px; height: 9px; border-radius: 50%; background: #8a969b; }
+        .readiness-list li[data-state="ready"]::before { background: #16834b; }
+        .readiness-list li[data-state="missing"]::before { background: #bd6b08; }
+        .readiness-list li strong { margin-left: auto; color: #516168; font-size: 0.78rem; }
+        .preview-list { display: grid; gap: 5px; margin: 0; padding: 0; list-style: none; }
+        .template-actions, .workspace-actions { display: flex; gap: 10px; flex-wrap: wrap; }
+        .template-actions .btn, .workspace-actions .btn { flex: 0 1 auto; min-height: 42px; margin: 0; padding: 11px 14px; font-size: 0.9rem; }
+        .workspace-actions { align-items: end; }
+        .workspace-actions .form-group { flex: 1 1 220px; max-width: 360px; margin: 0; text-align: left; }
+        .results-mode-group { min-width: 0; margin: 0; padding: 0; border: 0; }
+        .results-mode-group legend { margin-bottom: 6px; font-size: 0.9rem; font-weight: 650; }
+        .results-mode-options { display: flex; flex-wrap: wrap; gap: 4px; padding: 4px; border: 1px solid #d5c797; border-radius: 10px; background: #fff8e7; }
+        .results-mode-option { position: relative; display: inline-flex; min-height: 38px; align-items: center; justify-content: center; padding: 7px 12px; border-radius: 7px; color: #4c452f; font-size: 0.86rem; font-weight: 700; cursor: pointer; }
+        .results-mode-option input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+        .results-mode-option:has(input:checked) { background: #613f14; color: #fff; }
+        .results-mode-option:has(input:focus-visible) { outline: 3px solid #167d70; outline-offset: 2px; }
+        .roster-search-control { display: flex; gap: 7px; align-items: stretch; }
+        .roster-search-control input { flex: 1; min-width: 0; }
+        .clear-search-button { flex: 0 0 auto; min-height: 42px; padding: 8px 11px; border: 1px solid #9a5730; border-radius: 7px; background: #fff4e9; color: #542d17; font: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
+        .clear-search-button[hidden] { display: none; }
+        .roster-empty-content { display: grid; justify-items: center; gap: 8px; padding: 6px; }
+        .roster-empty-content button { padding: 6px 10px; border: 1px solid #9a5730; border-radius: 6px; background: #fff4e9; color: #542d17; font: inherit; font-weight: 700; cursor: pointer; }
+        .workspace-table-wrap { overflow: auto; margin-top: 12px; border: 1px solid #e0e6e9; border-radius: 8px; scrollbar-width: thin; }
+        .workspace-table-wrap:focus-visible { outline: 3px solid #167d70; outline-offset: 2px; }
+        .workspace-table { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 0.88rem; }
+        .workspace-table th, .workspace-table td { padding: 11px 12px; border-bottom: 1px solid #e7ebed; text-align: left; vertical-align: middle; }
+        .workspace-table th { position: sticky; top: 0; z-index: 1; background: #f7eecf; color: #433713; font-size: 0.78rem; letter-spacing: 0.03em; text-transform: uppercase; }
+        .workspace-table tbody tr:last-child td { border-bottom: 0; }
+        .workspace-table tbody tr:nth-child(even) { background: #fffaf0; }
+        .workspace-table tbody tr:hover { background: #e7f5eb; }
+        .student-id-cell { min-width: 115px; color: #352e1e; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; font-weight: 700; letter-spacing: 0.015em; white-space: nowrap; }
+        .score-cell { min-width: 145px; }
+        .score-value { display: block; font-weight: 750; white-space: nowrap; }
+        .score-meter { height: 7px; margin-top: 6px; overflow: hidden; border-radius: 999px; background: #e8e5dc; }
+        .score-meter span { display: block; height: 100%; border-radius: inherit; background: #9a5520; }
+        .score-cell[data-band="high"] .score-meter span { background: #287247; }
+        .score-cell[data-band="middle"] .score-meter span { background: #9a5520; }
+        .score-cell[data-band="low"] .score-meter span { background: #a33a32; }
+        .score-band { display: block; margin-top: 3px; color: #4e554d; font-size: 0.72rem; font-weight: 650; }
+        .inline-action { min-height: 36px; padding: 7px 10px; border: 0; border-radius: 6px; background: #126455; color: white; font: inherit; font-size: 0.84rem; font-weight: 650; cursor: pointer; }
+        .inline-action.secondary { background: #66747c; }
+        .inline-action:disabled, .teacher-workspace button:disabled { opacity: 0.55; cursor: not-allowed; transform: none; filter: none; }
+        .workspace-message { min-height: 1.4em; margin: 10px 0 0; color: #52636b; font-size: 0.9rem; }
+        .workspace-message[data-state="error"] { color: #a52828; }
+        .workspace-message[data-state="success"] { color: #12623e; }
+        .workspace-message[data-state="loading"] { color: #536873; }
+        .workspace-summary-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-top: 14px; }
+        .summary-item { min-width: 0; padding: 16px; border: 1px solid #e0e6e9; border-radius: 9px; background: white; }
+        .summary-item[data-metric="students"] { border-top: 4px solid #008C78; background: #effaf6; }
+        .summary-item[data-metric="attempts"] { border-top: 4px solid #B56A00; background: #fff8e7; }
+        .summary-item[data-metric="updated"] { border-top: 4px solid #A34487; background: #fff4fb; }
+        .summary-item strong { display: block; margin-bottom: 5px; color: #164f47; font-size: 1.5rem; }
+        .summary-item span { color: #52636b; font-size: 0.88rem; }
+        .upload-form button:disabled { opacity: 0.55; cursor: not-allowed; transform: none; filter: none; }
+        .upload-step { padding: 14px; border: 1px solid #e3e8eb; border-radius: 9px; background: #fff; }
+        .upload-step[data-current="true"] { border-color: #c27a1c; box-shadow: 0 0 0 2px #f8e8c9; }
+        .upload-step h3 { margin: 0 0 6px; color: #263c43; font-size: 0.98rem; }
+        .upload-step p { margin: 0 0 10px; color: #596970; font-size: 0.88rem; }
+        .upload-stepper { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+        .upload-stepper li { padding: 9px; border: 1px solid #e0ddd3; border-radius: 8px; background: #f8f6f0; color: #4e554d; text-align: center; font-size: 0.78rem; font-weight: 700; }
+        .upload-stepper li[data-state="current"] { border-color: #a05d0b; background: #fff0d8; color: #573400; }
+        .upload-stepper li[data-state="complete"] { border-color: #80b795; background: #eaf6ee; color: #174b2b; }
+        .selected-file { min-height: 1.2em; margin-top: 6px; color: #596970; font-size: 0.82rem; overflow-wrap: anywhere; }
+        .selected-file[data-state="ready"] { color: #15552f; font-weight: 700; }
+        .selected-file[data-state="error"] { color: #9a2f28; font-weight: 700; }
+        .upload-warning { margin: 0 0 12px !important; padding: 12px 14px; border-left: 4px solid #b45d16; border-radius: 5px; background: #fff2e5; color: #572e13 !important; font-size: 0.9rem !important; font-weight: 650; }
+        .preview-panel { border-color: #9bb9d8; background: #f0f6ff; }
+        .preview-list li { padding: 7px 9px; border-radius: 6px; background: white; color: #263d56; }
+        .history-date { display: block; color: #293c32; font-weight: 700; }
+        .history-time { display: block; margin-top: 3px; color: #596970; font-size: 0.8rem; }
+        .empty-state { padding: 20px !important; color: #617078; text-align: center !important; }
+        .mode-badge, .status-badge { display: inline-block; padding: 4px 8px; border-radius: 999px; background: #eef2f3; color: #43545b; font-size: 0.76rem; font-weight: 700; white-space: nowrap; }
+        .mode-badge[data-mode="official"] { background: #e8efff; color: #2c4f9a; }
+        .mode-badge[data-mode="self-check"] { background: #fff4db; color: #80540a; }
+        .status-badge[data-status="active"] { background: #e8f5ec; color: #21633b; }
+        .status-badge[data-status="inactive"] { background: #eef0f1; color: #5d686d; }
+        .status-badge[data-status="rollback"] { background: #f3eaff; color: #633c8c; }
+        .status-badge[data-status="upload"] { background: #e7f2ff; color: #285c8b; }
+        .preview-panel[hidden] { display: none; }
+        @media (prefers-reduced-motion: reduce) {
+            .assignment-card { transition: none; }
+            .assignment-card:hover { transform: none; }
+        }
+        @media (forced-colors: active) {
+            .assignment-card, .assignment-card[aria-pressed="true"] { border: 2px solid ButtonText; }
+            .assignment-card-selected, .assignment-state { border: 1px solid currentColor; }
+        }
+        @media (max-width: 700px) {
+            .teacher-workspace { width: calc(100% - 20px); margin: 10px auto; padding: 18px; }
+            .assignment-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+            .assignment-picker-heading { align-items: start; flex-direction: column; }
+            .workspace-assignment-summary { align-items: start; text-align: left; }
+            .workspace-assignment-summary strong { max-width: none; }
+            .readiness-list { grid-template-columns: 1fr; }
+        }
+        @media (max-width: 520px) {
+            .teacher-workspace { width: calc(100% - 16px); padding: 14px; border-radius: 11px; }
+            .workspace-header { align-items: center; gap: 9px; }
+            .workspace-header .school-logo { width: 40px; height: 40px; }
+            .workspace-header h1 { font-size: 1.18rem; }
+            .workspace-header #logout-button { width: auto; margin: 0; padding: 10px 12px; font-size: 0.88rem; }
+            .assignment-grid { grid-template-columns: 1fr; gap: 9px; }
+            .assignment-card { min-height: 128px; }
+            .workspace-tab { min-width: 0; flex: 1 0 auto; padding: 10px; font-size: 0.88rem; }
+            .workspace-actions { align-items: stretch; }
+            .workspace-actions .form-group { max-width: none; }
+            .workspace-actions .btn, .template-actions .btn { flex: 1 1 100%; }
+            .results-mode-group { width: 100%; }
+            .results-mode-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+            .results-mode-option { padding-right: 5px; padding-left: 5px; font-size: 0.78rem; }
+            .workspace-summary-grid { grid-template-columns: 1fr; gap: 8px; }
+            .summary-item { display: flex; align-items: center; justify-content: space-between; padding: 12px; }
+            .summary-item strong { margin: 0 10px 0 0; font-size: 1.3rem; }
+            .workspace-context { align-items: start; flex-direction: column; }
+            .upload-stepper li { font-size: 0.69rem; }
+            .upload-stepper { gap: 5px; }
+        }
+    </style>
+</head>
+<body>
+    <main class="container teacher-workspace">
+        <header class="workspace-header">
+            <img src="../assets/ulhs-logo.png" alt="School Logo" class="school-logo">
+            <h1>Teacher Workspace</h1>
+            <button id="logout-button" class="btn" type="button">Logout</button>
+        </header>
+        <section class="assignment-picker" aria-labelledby="assignment-picker-heading">
+            <div class="assignment-picker-heading">
+                <div><p>Your teaching schedule</p><h2 id="assignment-picker-heading">Choose an assignment</h2></div>
+            <div class="workspace-assignment-summary" aria-live="polite">
+                <span>Selected assignment</span>
+                <strong id="assignment-summary">Loading assignments...</strong>
+            </div>
+            </div>
+            <ul id="assignment-cards" class="assignment-grid" aria-label="Assigned classes" aria-busy="true"></ul>
+            <select id="assignment" class="assignment-select-state" tabindex="-1" aria-hidden="true"></select>
+        </section>
+        <nav class="workspace-tabs" role="tablist" aria-label="Teacher workspace sections">
+            <button id="tab-overview" class="workspace-tab" type="button" role="tab" aria-selected="true" aria-controls="panel-overview" data-panel="panel-overview">Overview</button>
+            <button id="tab-results" class="workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-results" data-panel="panel-results">Results</button>
+            <button id="tab-roster" class="workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-roster" data-panel="panel-roster">Roster</button>
+            <button id="tab-uploads" class="workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-uploads" data-panel="panel-uploads">Uploads</button>
+            <button id="tab-history" class="workspace-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-history" data-panel="panel-history">History</button>
+        </nav>
+        <section id="panel-overview" class="workspace-panel active" role="tabpanel" aria-labelledby="tab-overview" tabindex="0">
+            <div class="workspace-context" aria-live="polite">
+                <div><span class="workspace-context-label">Class at a glance</span><strong id="overview-assignment-name">Loading assignment...</strong></div>
+            </div>
+            <section id="readiness-panel" class="readiness-panel" aria-labelledby="readiness-heading">
+                <div class="readiness-head"><div><h2 id="readiness-heading">Assignment readiness</h2><p id="readiness-summary" role="status" aria-live="polite">Loading assigned tracks...</p></div><span id="readiness-indicator" class="readiness-indicator">Checking</span></div>
+                <ul id="readiness-list" class="readiness-list" aria-label="Required exam files"></ul>
+            </section>
+            <div class="workspace-summary-grid">
+                <div class="summary-item" data-metric="students"><strong id="overview-roster-count">-</strong><span>Active students</span></div>
+                <div class="summary-item" data-metric="attempts"><strong id="overview-result-count">-</strong><span>Attempts loaded · max 1,000</span></div>
+                <div class="summary-item" data-metric="updated"><strong id="overview-upload-date">-</strong><span>Last upload or restore</span></div>
+            </div>
+            <p id="overview-status" class="workspace-message" role="status" aria-live="polite"></p>
+        </section>
+        <section id="panel-results" class="workspace-panel" role="tabpanel" aria-labelledby="tab-results" tabindex="0" hidden>
+            <div class="workspace-actions">
+                <fieldset class="results-mode-group">
+                    <legend>Assessment mode</legend>
+                    <div class="results-mode-options">
+                        <label class="results-mode-option"><input type="radio" name="results-mode" value="official" checked>Official</label>
+                        <label class="results-mode-option"><input type="radio" name="results-mode" value="self-check">Self-Check</label>
+                        <label class="results-mode-option"><input type="radio" name="results-mode" value="all">All modes</label>
+                    </div>
+                </fieldset>
+                <button id="refresh-results-button" class="btn g8" type="button">Refresh Results</button>
+                <button id="export-results-button" class="btn g10" type="button">Download Excel</button>
+            </div>
+            <p id="results-count" class="workspace-message" aria-live="polite"></p>
+            <p id="results-status" class="workspace-message" role="status" aria-live="polite"></p>
+            <div class="workspace-table-wrap" role="region" aria-label="Assignment results; scroll horizontally on small screens" tabindex="0"><table class="workspace-table"><thead><tr><th>Student ID Number</th><th>Student</th><th>Mode</th><th>Score</th><th>Submitted</th></tr></thead><tbody id="results-table-body"></tbody></table></div>
+        </section>
+        <section id="panel-roster" class="workspace-panel" role="tabpanel" aria-labelledby="tab-roster" tabindex="0" hidden>
+            <div class="workspace-actions">
+                <div class="form-group"><label for="roster-search">Search students</label><div class="roster-search-control"><input id="roster-search" type="search" placeholder="Name or student ID number" autocomplete="off"><button id="clear-roster-search" class="clear-search-button" type="button" aria-label="Clear student search" hidden>Clear</button></div></div>
+                <button id="refresh-roster-button" class="btn g8" type="button">Refresh Roster</button>
+            </div>
+            <p id="roster-count" class="workspace-message" aria-live="polite"></p>
+            <p id="roster-status" class="workspace-message" role="status" aria-live="polite">Roster is read-only. PIN reset requests are sent to an administrator.</p>
+            <div class="workspace-table-wrap" role="region" aria-label="Class roster; scroll horizontally on small screens" tabindex="0"><table class="workspace-table"><thead><tr><th>Student ID Number</th><th>Name</th><th>Status</th><th>Support</th></tr></thead><tbody id="roster-table-body"></tbody></table></div>
+        </section>
+        <section id="panel-uploads" class="workspace-panel" role="tabpanel" aria-labelledby="tab-uploads" tabindex="0" hidden>
+            <h2>Exam content upload</h2>
+            <form id="upload-form" class="upload-form">
+                <section class="readiness-panel"><h2>Upload exam files</h2><p>Follow the steps below. Both files are validated in your browser and rechecked by the server.</p></section>
+                <ol class="upload-stepper" aria-label="Upload progress">
+                    <li data-upload-step="1" data-state="current">1 · Choose files</li>
+                    <li data-upload-step="2" data-state="upcoming">2 · Validate</li>
+                    <li data-upload-step="3" data-state="upcoming">3 · Upload</li>
+                </ol>
+                <div class="template-actions">
+                    <button id="questions-template-button" class="btn g8" type="button" disabled>Download Questions Template</button>
+                    <button id="answer-key-template-button" class="btn g10" type="button" disabled>Download Answer Key Template</button>
+                </div>
+                <section class="upload-step" data-upload-step="1">
+                    <h3>1. Choose question and answer files</h3>
+                    <p>Choose a JSON file for each field. Together they must be no larger than 1.4 MB.</p>
+                    <div><label for="questions-file">Questions JSON</label><input id="questions-file" type="file" accept=".json,application/json" required aria-describedby="questions-file-name"><p id="questions-file-name" class="selected-file" role="status">No file selected.</p></div>
+                    <div><label for="answer-key-file">Answer key JSON</label><input id="answer-key-file" type="file" accept=".json,application/json" required aria-describedby="answer-key-file-name"><p id="answer-key-file-name" class="selected-file" role="status">No file selected.</p></div>
+                </section>
+                <section class="upload-step" data-upload-step="2">
+                    <h3>2. Validate before uploading</h3>
+                    <p>We check the question format, unique IDs, file size, and matching answer-key entries.</p>
+                    <button id="preview-button" class="btn g8" type="button" disabled>Validate and Preview</button>
+                </section>
+                <section id="file-preview" class="preview-panel" aria-labelledby="preview-heading" hidden>
+                    <h2 id="preview-heading">Upload preview</h2><ul id="preview-list" class="preview-list"></ul>
+                </section>
+                <section class="upload-step" data-upload-step="3">
+                    <h3>3. Upload validated files</h3>
+                    <p class="upload-warning">Uploading replaces the current exam files for this assignment. Any previous version is saved in history when available.</p>
+                    <div class="upload-actions"><button id="upload-button" class="btn g7" type="submit" disabled>Upload Exam Files</button></div>
+                </section>
+                <p id="upload-status" class="upload-status workspace-message" role="status" aria-live="polite"></p>
+            </form>
+        </section>
+        <section id="panel-history" class="workspace-panel" role="tabpanel" aria-labelledby="tab-history" tabindex="0" hidden>
+            <div class="workspace-actions"><button id="refresh-history-button" class="btn g8" type="button">Refresh History</button></div>
+            <p id="history-status" class="workspace-message" role="status" aria-live="polite"></p>
+            <div class="workspace-table-wrap" role="region" aria-label="Upload and restore history; scroll horizontally on small screens" tabindex="0"><table class="workspace-table"><thead><tr><th>Action</th><th>Date</th><th>Uploaded by</th><th>Version recovery</th><th></th></tr></thead><tbody id="history-table-body"></tbody></table></div>
+        </section>
+    </main>
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
+    <script src="../assets/supabase-client.js?v=1.0.0"></script>
+    <script src="../assets/teacher-workspace.js?v=1.2.0"></script>
+</body>
+</html>

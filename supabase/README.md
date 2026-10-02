@@ -4,17 +4,90 @@ The GitHub Pages site must contain only the publishable Supabase key. Never put 
 
 ## Required setup
 
-1. Enable Anonymous Sign-Ins in Supabase Auth for student sessions.
+1. In the Supabase Dashboard, open **Authentication > Sign In / Providers** and enable **Anonymous Sign-Ins**. Anonymous Auth provides the browser session; `student-auth` verifies the student's ID and PIN before either exam function can start a session.
 2. Configure Google OAuth for the administrator account.
 3. Apply `schema.sql` in the Supabase SQL Editor.
-4. Create the private buckets listed in `schema.sql`.
-5. Upload sanitized question JSON files to `exam-content-private`.
-6. Upload answer-key JSON files to `answer-keys-private`.
-7. Upload roster JSON files to `student-data-private`.
-8. Deploy the Edge Functions in `functions/` with the service-role secret configured by Supabase.
-9. Add the administrator's Auth user ID to `admin_users`.
+4. Create the private exam, answer-key, and export buckets listed in `schema.sql` (the legacy student-data bucket is not needed).
+5. Upload section-specific question JSON files to `exam-content-private/gradeX/section/termN/questions.json`.
+6. Upload matching answer-key JSON files to `answer-keys-private/gradeX/section/termN/answer-key.json`.
+7. Set the server-only `STUDENT_PIN_PEPPER` Supabase secret and deploy the Edge Functions in `functions/` with the service-role secret configured by Supabase.
+8. Add the administrator's Auth user ID to `admin_users`.
+9. Publish the updated admin dashboard, then import the approved full-roster CSV in **Admin Dashboard > Students > Student Roster**.
+10. Add each teacher's Auth user ID and only the grade/subject tracks and terms they handle to `teacher_assignments`.
 
-When upgrading an existing deployment, run the current `schema.sql` before deploying the functions. It adds the verified `student_name` and `assessment_mode` fields to sessions and results. Existing rows receive an empty name and `official` mode; new rows use the roster name captured by the Edge Function.
+## Trimester structure and rollout
+
+Keep each grade/subject track and section as the storage partition, with term-specific question and answer-key files beneath it. Student identity and class membership live in the private `student_roster` database table; they are no longer served from roster files:
+
+```text
+student_roster (grade_level, section)
+exam-content-private/gradeX/section/termN/questions.json
+answer-keys-private/gradeX/section/termN/answer-key.json
+```
+
+Use `X` = `7`, `8`, `9`, `10`, `11`, or `12`; `subject` is the subject code for that grade, and `section` is the lowercase section slug (`salazar`, `balunto`, `cuachon`, `diama`, `aguas`, `laogan`, `capili`, `academics`, `techpro`, `humss`, `fcs`, or `css`); and `N` = `1`, `2`, or `3`. Grade 9 TLE is modeled as a subject inside Grade 9, not as a separate grade track, and each grade/subject/section remains isolated by assignment and storage path.
+
+Sectionless exam files from the previous release map to the `general` legacy section (`gradeX/termN/...`). The student directory accepts only named grade/section combinations.
+
+Roll out in this order:
+
+1. Back up the existing database and private Storage objects. Keep existing root-level Term 1 exam files until canonical `term1/` objects have been checked.
+2. Apply `schema.sql`. It creates the private student directory and import audit table; it does not delete legacy credentials or results.
+3. Deploy `student-auth`, `exam-admin`, `self-check`, `start-exam`, `teacher-workspace`, and `submit-exam`.
+4. Publish the updated admin dashboard so the CSV import controls are available.
+5. In **Admin Dashboard > Students > Student Roster**, choose the complete CSV, validate and review its preview, then explicitly import it. Missing IDs are marked inactive—not deleted. The operation updates roster profiles atomically and does not change PIN credentials or exam results.
+6. Use **Student PIN access** to initialize temporary PINs for active students who do not yet have credentials. Deliver downloaded PINs privately.
+7. Upload and verify a question file and matching answer key for every grade/subject/section/term intended for release. Smoke-test student sign-in, PIN changes, teacher roster views, both assessment modes, results, and leaderboards.
+8. Keep old roster JSON objects as private backups during verification. Updated application code does not read them. Remove them only after the database-backed roster is confirmed in production.
+
+Do not release a term until both private files exist and pass a test submission. The current VE converter covers Grades 7, 8, 9, and 10; Grade 9 TLE needs a term-aware conversion/source workflow before its later-term content can be prepared. Terms 2 and 3 also require their approved exam and answer-key source files; the portal must not reuse Term 1 content for either term.
+
+## Student roster CSV
+
+Use the admin dashboard to import the complete current roster as UTF-8 CSV. Required columns are `student_id_number`, `full_name`, `grade_level`, and `section`. Optional columns are `sex` and `active`; omitted `active` defaults to `true`. `section` may be a lowercase/case-insensitive section slug such as `salazar`, or a grade-prefixed value such as `7-Salazar`; the importer stores the normalized slug. Every ID must be unique in the file. The upload is limited to 1.5 MB and 5,000 rows.
+
+Preview validates the entire file before import and reports how many records will be added, updated, or marked inactive. Import is one database transaction: malformed input is rejected without a partial update. Students omitted from the complete source file are marked inactive; rows are never deleted. Existing PIN credentials and historical exam results are not changed or remapped. Keep the source CSV private and do not place it in the repository or public site.
+
+The roster table and import audit are not readable by browser roles. Admin and teacher pages access roster data only through authenticated Edge Functions; student and exam flows use the service-role-backed roster lookup. The import audit records the administrator and aggregate row counts, not a copy of the uploaded CSV.
+
+## Teacher uploads
+
+Create teacher accounts in Supabase Auth, then assign only the grade, section, and terms they handle. Section names are `7: salazar, balunto`; `8: cuachon, diama`; `9 VE and TLE subjects: aguas, laogan`; `10: capili`; `11: academics, techpro`; and `12: humss, fcs, css`. To grant one teacher all three terms for Grade 7 Salazar only, run:
+
+```sql
+insert into public.teacher_assignments (user_id, grade, section, term)
+select users.id, '7', 'salazar', terms.term::smallint
+from auth.users as users
+cross join generate_series(1, 3) as terms(term)
+where lower(users.email) = lower('teacher@example.com')
+on conflict do nothing;
+```
+
+Replace `teacher@example.com`, `7`, and `salazar` with the Auth email, grade/subject track, and one of that grade's section slugs. Run the statement separately for each additional section the teacher handles. Each insert grants Terms 1, 2, and 3 for that exact class only. The workspace accepts a validated `questions.json` and matching `answer-key.json`; roster files are no longer accepted or required. Combined exam file size is limited to 1.4 MB. Uploads remain in private Storage. Replacing an exam is blocked if that grade/section/term has a recent unsubmitted session; schedule uploads outside exam windows. Assignments and uploads are authorized again by the Edge Function; hiding controls in the browser is not the access boundary.
+
+Deploy the upload function with the other Edge Functions:
+
+```powershell
+supabase functions deploy teacher-workspace --no-verify-jwt
+```
+
+The teacher workspace provides assignment readiness, assigned-class results and Excel export, read-only shared rosters, JSON preflight/templates, and exam upload history with rollback. Results, roster rows, history, PIN-reset requests, and rollback are checked server-side against the signed-in teacher's exact grade, subject, section, and term assignment. Teachers cannot replace the shared section roster or directly reset student PINs. Upload history stores previous question/answer-key objects under private `_history/` paths; rollback is blocked during recent unsubmitted attempts and also creates a history entry. Apply the updated `schema.sql` before deploying `teacher-workspace`.
+
+Teachers can request a student's PIN reset from that student's roster row. An admin reviews requests in **Admin Dashboard > Students > Student PIN access**, then resets or dismisses the request. The temporary PIN is delivered as a one-time download; provide it privately.
+
+## Admin password recovery
+
+In **Authentication > URL Configuration**, set the **Site URL** to `https://ulhs.github.io/exam` and add `https://ulhs.github.io/exam/admin/index.html` to the allowed **Redirect URLs**. The admin login page requests reset links with this callback URL. After changing these settings, request a new reset link from the admin login page; previously sent links may still point to the old URL.
+
+When upgrading an existing deployment, run the current `schema.sql` before deploying functions or publishing the updated pages. It adds term metadata to sessions and results, assigning existing rows to Term 1, along with verified `student_name` and `assessment_mode` fields, canonical `student_id_number` fields, the private `student_roster` table and atomic import function, shared quiz timer settings, admin result deletion permissions, and the restricted term-scoped `get_public_leaderboard` RPC. Existing `student_id` database columns remain synchronized during the compatibility rollout. New exam rows capture the name from the database-backed active roster. Term 1 functions first read the new `term1/` exam path and fall back to the previous grade-level path so current exams continue to work during migration. Requests from older cached clients that omit a term and calls to the older leaderboard RPC are restricted to Term 1. Terms 2 and 3 require their own uploaded exam files and never fall back to Term 1. Roster data is imported and administered through the authenticated `exam-admin` Edge Function; student browsers never query the roster table directly.
+
+## Student ID and PIN Login
+
+Students enter their active database roster `student_id_number` and an 8-digit PIN. The browser creates an anonymous Supabase session, then `student-auth` verifies the PIN server-side and binds that session to the student's grade and section. During the compatibility rollout, functions still accept the legacy `studentId` request field name. `start-exam` and `self-check` reject unverified sessions and students not currently active in the database roster. A first-use or reset PIN must be changed before an exam can start. PIN hashes use salted PBKDF2-SHA256 and the server-only `STUDENT_PIN_PEPPER`; never put the pepper or a plaintext PIN in the frontend, CSV, or repository. Keep the pepper stable and backed up securely because rotating it makes existing PIN hashes unusable.
+
+Apply `schema.sql`, set `STUDENT_PIN_PEPPER` as a Supabase Function secret, deploy the updated functions, import the full roster CSV, then use **Admin Dashboard > Students > Student PIN access** to initialize each section. Initialization creates PINs only for active roster entries without credentials; it does not reset existing PINs. The downloaded CSV contains temporary PINs and must be delivered privately. Admin resets revoke existing student-session bindings and also require a PIN change. PINs are not retrievable later; reset a lost PIN. Five failed attempts lock that student and section for 15 minutes.
+
+For a fresh roster cutover, this initialization creates accounts for the new IDs while retaining existing credentials and exam results under their old IDs. It does not transfer old PINs or re-key historical results; treat those as separate legacy records unless a verified mapping is prepared later.
 
 ## Self-Check Mode
 
@@ -31,10 +104,13 @@ supabase functions deploy submit-exam --no-verify-jwt
 The expected object layout is:
 
 ```text
-exam-content-private/grade7/questions.json
-answer-keys-private/grade7/answer-key.json
-student-data-private/grade7/roster.json
+exam-content-private/grade7/term1/questions.json
+answer-keys-private/grade7/term1/answer-key.json
 ```
+
+For a named section, add its slug between the grade and term, for example `exam-content-private/grade7/salazar/term1/questions.json`. Student data is managed in `public.student_roster`, not in Storage.
+
+Convert VE source exam files into a term-specific private working directory with `node tools/convert-exams.mjs 1` (replace `1` with `2` or `3` for later terms). It expects files named `g7-ve-termN-questions.json`, `g8-ve-termN-questions.json`, `g9-ve-termN-questions.json`, and `g10-ve-termN-questions.json` in the user's Downloads folder; the existing Grade 9 versioned JSON source is used for Term 1 when present. The Grade 9 question-bank converter accepts the term and an optional source path: `node tools/convert-grade9-bank.mjs 1 "grade9/grade9-question bank.txt"`. Upload the generated JSON to the matching private buckets; do not publish `private-json`.
 
 Question objects must have stable IDs and options:
 
@@ -56,7 +132,7 @@ Roster objects must contain the exact display name and a stable student ID:
 
 ```json
 [
-  { "studentId": "g7-001", "displayName": "Student Name", "active": true }
+  { "student_id_number": "g7-001", "studentId": "g7-001", "displayName": "Student Name", "active": true }
 ]
 ```
 

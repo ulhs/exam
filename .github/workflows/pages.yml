@@ -1,0 +1,60 @@
+name: Deploy frontend to GitHub Pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Assemble public frontend
+        run: |
+          mkdir -p _site/admin _site/assets/background-images _site/assets/sounds
+          mkdir -p _site/grade7 _site/grade8 _site/grade9 _site/grade9-tle
+          mkdir -p _site/grade10 _site/grade11 _site/grade12
+          cp index.html leaderboards.html style.css _site/
+          cp admin/index.html admin/dashboard.html admin/teacher-workspace.html _site/admin/
+          cp assets/supabase-client.js assets/shared-quiz.js assets/teacher-workspace.js assets/ulhs-logo.png _site/assets/
+          cp assets/background-images/bg1.png assets/background-images/bg2.png assets/background-images/bg3.png assets/background-images/bg4.png assets/background-images/bg5.png assets/background-images/bg6.png assets/background-images/bg7.png assets/background-images/bg8.png assets/background-images/bg9.png assets/background-images/bg10.png _site/assets/background-images/
+          cp assets/sounds/correct.wav assets/sounds/incorrect.wav _site/assets/sounds/
+          cp grade7/quiz.html _site/grade7/
+          cp grade8/quiz.html _site/grade8/
+          cp grade9/quiz.html _site/grade9/
+          cp grade9-tle/quiz.html _site/grade9-tle/
+          cp grade10/quiz.html _site/grade10/
+          cp grade11/quiz.html _site/grade11/
+          cp grade12/quiz.html _site/grade12/
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: _site
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

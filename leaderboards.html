@@ -5,13 +5,15 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Exam Leaderboards</title>
     <link rel="icon" type="image/png" href="assets/ulhs-logo.png">
-    <link rel="stylesheet" href="style.css?v=1.4.1">
+    <link rel="stylesheet" href="style.css?v=1.4.2">
     <style>
         .leaderboard-container { max-width: 800px; margin: 40px auto; padding: 20px; background: white; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); }
         .grade-tabs { display: flex; justify-content: space-around; margin-bottom: 20px; border-bottom: 2px solid #f0f0f0; padding-bottom: 10px; }
         .mode-tabs { display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; }
         .mode-btn { padding: 8px 16px; border: 1px solid #ddd; border-radius: 6px; background: white; font-weight: bold; cursor: pointer; color: #666; }
         .mode-btn.active { color: white; background: #2c3e50; border-color: #2c3e50; }
+        .term-selector { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 16px; }
+        .term-selector select { min-height: 40px; padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; background: white; font: inherit; }
         .tab-btn { padding: 10px 20px; border: none; background: none; font-weight: bold; cursor: pointer; color: #666; transition: color 0.3s; }
         .tab-btn.active { color: #2c3e50; border-bottom: 3px solid #3498db; }
         .leaderboard-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
@@ -34,7 +36,7 @@
         }
     </style>
 </head>
-<body>
+<body class="footer-page">
     <div class="container">
         <img src="assets/ulhs-logo.png" alt="School Logo" class="school-logo" />
         <h1>Top Scorers</h1>
@@ -43,9 +45,20 @@
             <div class="grade-tabs">
                 <button class="tab-btn active" data-grade="7" onclick="loadGrade('7')">G7 VE</button>
                 <button class="tab-btn" data-grade="8" onclick="loadGrade('8')">G8 VE</button>
-                <button class="tab-btn" data-grade="9-tle" onclick="loadGrade('9-tle')">G9 TLE</button>
                 <button class="tab-btn" data-grade="9" onclick="loadGrade('9')">G9 VE</button>
                 <button class="tab-btn" data-grade="10" onclick="loadGrade('10')">G10 VE</button>
+                <button class="tab-btn" data-grade="11" onclick="loadGrade('11')">G11</button>
+                <button class="tab-btn" data-grade="12" onclick="loadGrade('12')">G12</button>
+            </div>
+            <div class="term-selector">
+                <label for="leaderboard-section">Section</label>
+                <select id="leaderboard-section"></select>
+                <label for="leaderboard-term">Term</label>
+                <select id="leaderboard-term">
+                    <option value="1">1</option>
+                    <option value="2">2</option>
+                    <option value="3">3</option>
+                </select>
             </div>
             <div class="mode-tabs" aria-label="Leaderboard type">
                 <button class="mode-btn active" data-mode="official" onclick="loadLeaderboard('official')">Official</button>
@@ -59,7 +72,7 @@
         </div>
 
         <div style="margin-top: 20px; text-align: center;">
-            <a href="index.html" class="btn btn-home">Back to Menu</a>
+            <a id="term-back-link" href="index.html" class="btn" style="display: inline-block; background-color: #7f8c8d; border-radius: 999px; box-shadow: 0 6px 16px rgba(0,0,0,0.15);">Back to Term Examination</a>
         </div>
     </div>
     <footer class="app-footer">© 2026 Sir Chris | Developed with ❤️ <a class="facebook-link" href="https://www.facebook.com/sirchrisperegrino" target="_blank" rel="noopener noreferrer" aria-label="Visit Sir Chris on Facebook" title="Facebook">f</a></footer>
@@ -67,11 +80,61 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="assets/supabase-client.js?v=1.0.0"></script>
     <script>
+        const termParam = new URLSearchParams(window.location.search).get('term');
+        let selectedTerm = ['1', '2', '3'].includes(termParam) ? Number(termParam) : 1;
         let selectedGrade = '7';
+        const sectionsByGrade = {
+            '7': { salazar: 'Salazar', balunto: 'Balunto' },
+            '8': { cuachon: 'Cuachon', diama: 'Diama' },
+            '9': { aguas: 'Aguas', laogan: 'Laogan' },
+            '10': { capili: 'Capili' },
+            '11': { academics: 'Academics', techpro: 'TechPro' },
+            '12': { humss: 'HUMSS', fcs: 'FCS', css: 'CSS' }
+        };
+        const legacyGrades = new Set(['7', '8', '9', '10']);
+        const sectionParam = new URLSearchParams(window.location.search).get('section');
+        let selectedSection = Object.hasOwn(sectionsByGrade['7'], sectionParam) || sectionParam === 'general'
+            ? sectionParam
+            : 'salazar';
         let selectedMode = 'official';
+        const leaderboardSection = document.getElementById('leaderboard-section');
+        const leaderboardTerm = document.getElementById('leaderboard-term');
+        document.getElementById('term-back-link').href = `index.html?term=${selectedTerm}`;
+        leaderboardTerm.value = String(selectedTerm);
+        function updateSectionOptions(preferredSection) {
+            const sections = sectionsByGrade[selectedGrade];
+            leaderboardSection.replaceChildren();
+            if (legacyGrades.has(selectedGrade)) {
+                const legacyOption = document.createElement('option');
+                legacyOption.value = 'general';
+                legacyOption.textContent = 'General / Unsectioned (legacy)';
+                leaderboardSection.appendChild(legacyOption);
+            }
+            Object.entries(sections).forEach(([value, label]) => {
+                const option = document.createElement('option');
+                option.value = value;
+                option.textContent = label;
+                leaderboardSection.appendChild(option);
+            });
+            selectedSection = Object.hasOwn(sections, preferredSection) ||
+                (preferredSection === 'general' && legacyGrades.has(selectedGrade))
+                ? preferredSection
+                : Object.keys(sections)[0];
+            leaderboardSection.value = selectedSection;
+        }
+        updateSectionOptions(selectedSection);
+        leaderboardSection.addEventListener('change', () => {
+            selectedSection = leaderboardSection.value;
+            loadLeaderboard(selectedMode);
+        });
+        leaderboardTerm.addEventListener('change', () => {
+            selectedTerm = Number(leaderboardTerm.value);
+            loadLeaderboard(selectedMode);
+        });
 
         function loadGrade(grade) {
             selectedGrade = grade;
+            updateSectionOptions();
             return loadLeaderboard(selectedMode);
         }
 
@@ -96,26 +159,31 @@
             // Local storage fallback for leaderboards
             const key = "g" + selectedGrade + "_scores";
             let rawScores = [];
-            try {
-                if (selectedMode !== 'official') throw new Error('Local records are official-only');
-                const raw = localStorage.getItem(key);
-                if (raw) rawScores = JSON.parse(raw);
-            } catch (e) {
-                console.error("Error reading scores from local storage:", e);
+            if (selectedSection === 'general' && selectedTerm === 1 && selectedMode === 'official') {
+                try {
+                    const raw = localStorage.getItem(key);
+                    if (raw) {
+                        const parsed = JSON.parse(raw);
+                        if (Array.isArray(parsed)) rawScores = parsed;
+                    }
+                } catch (e) {
+                    console.error("Error reading scores from local storage:", e);
+                }
             }
 
             const { data: remoteResults, error: remoteError } = await supabaseClient
-                .from('exam_results')
-                .select('student_id, student_name, score, total, submitted_at')
-                .eq('grade', String(selectedGrade))
-                .eq('assessment_mode', selectedMode)
-                .order('submitted_at', { ascending: true });
+                .rpc('get_public_leaderboard', {
+                    p_grade: String(selectedGrade),
+                    p_section: selectedSection,
+                    p_term: selectedTerm,
+                    p_mode: selectedMode
+                });
             if (remoteError) {
                 console.error("Error reading remote scores:", remoteError);
             } else {
-                rawScores.push(...(remoteResults || []).map(result => ({
+                rawScores.push(...(remoteResults || []).map((result, index) => ({
                     name: result.student_name,
-                    studentId: result.student_id,
+                    studentId: `remote-${index}`,
                     score: result.score,
                     total: result.total,
                     datetime: result.submitted_at

@@ -1,0 +1,407 @@
+import { createClient } from "npm:@supabase/supabase-js@2";
+import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
+import { examGrades, isValidExamSection } from "../_shared/exam-sections.ts";
+import { generateTemporaryPin, hashStudentPin } from "../_shared/student-pin.ts";
+import { readStudentIdNumber, resolveStudentIdNumber } from "../_shared/student-id-number.ts";
+import { getActiveRosterStudent, getStudentRoster, parseStudentRosterCsv } from "../_shared/student-roster.ts";
+
+const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
+const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
+const serviceRoleKey = Deno.env.get("EXAM_SERVICE_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+if (!serviceRoleKey) throw new Error("Missing service-role key configuration");
+
+const adminClient = createClient(supabaseUrl, serviceRoleKey);
+const userClientFor = (authorization: string) => createClient(supabaseUrl, anonKey, {
+  global: { headers: { Authorization: authorization } },
+});
+
+async function isAdmin(userId: string) {
+  const { data, error } = await adminClient.from("admin_users")
+    .select("user_id").eq("user_id", userId).maybeSingle();
+  if (error) throw error;
+  return Boolean(data);
+}
+
+async function findAuthUser(email: string) {
+  const normalizedEmail = email.trim().toLowerCase();
+  const perPage = 1000;
+  for (let page = 1; page <= 100; page += 1) {
+    const { data, error } = await adminClient.auth.admin.listUsers({ page, perPage });
+    if (error) throw error;
+    const match = data.users.find((user) => user.email?.toLowerCase() === normalizedEmail);
+    if (match) return match;
+    if (data.users.length < perPage) return null;
+  }
+  return null;
+}
+
+async function findAssignedUserIds() {
+  const { data, error } = await adminClient.from("teacher_assignments").select("user_id");
+  if (error) throw error;
+  return new Set((data ?? []).map((assignment) => assignment.user_id));
+}
+
+async function listAdminData() {
+  const [{ data: subjects, error: subjectsError }, { data: assignments, error: assignmentsError }, assignedIds] =
+    await Promise.all([
+      adminClient.from("exam_subjects").select("grade, subject_code, subject_name, is_active, sort_order")
+        .order("grade").order("sort_order").order("subject_name"),
+      adminClient.from("teacher_assignments")
+        .select("user_id, grade, subject_code, section, term").order("grade").order("subject_code")
+        .order("section").order("term"),
+      findAssignedUserIds(),
+    ]);
+  if (subjectsError) throw subjectsError;
+  if (assignmentsError) throw assignmentsError;
+
+  const usersById = new Map<string, string>();
+  const perPage = 1000;
+  for (let page = 1; page <= 100; page += 1) {
+    const { data, error } = await adminClient.auth.admin.listUsers({ page, perPage });
+    if (error) throw error;
+    data.users.forEach((user) => {
+      if (user.email && assignedIds.has(user.id)) usersById.set(user.id, user.email);
+    });
+    if (data.users.length < perPage || usersById.size >= assignedIds.size) break;
+  }
+
+  const subjectNames = new Map((subjects ?? []).map((subject) => [
+    `${subject.grade}|${subject.subject_code}`,
+    subject.subject_name,
+  ]));
+  return {
+    subjects: subjects ?? [],
+    assignments: (assignments ?? []).map((assignment) => ({
+      ...assignment,
+      email: usersById.get(assignment.user_id) ?? "Unknown account",
+      subject_name: subjectNames.get(`${assignment.grade}|${assignment.subject_code}`) ?? assignment.subject_code,
+    })),
+  };
+}
+
+async function getRosterStudent(grade: string, section: string, studentId: string) {
+  return await getActiveRosterStudent(adminClient, studentId, grade, section);
+}
+
+async function resetStudentPin(grade: string, section: string, studentId: string, adminUserId: string) {
+  studentId = await resolveStudentIdNumber(adminClient, studentId, grade, section);
+  const student = await getRosterStudent(grade, section, studentId);
+  if (!student) return null;
+
+  let temporaryPin = generateTemporaryPin();
+  while (temporaryPin === studentId) temporaryPin = generateTemporaryPin();
+  const pinHash = await hashStudentPin(temporaryPin);
+  const { error } = await adminClient.from("student_credentials").upsert({
+    student_id_number: studentId,
+    grade,
+    section,
+    pin_hash: pinHash,
+    must_change_pin: true,
+    updated_at: new Date().toISOString(),
+  }, { onConflict: "student_id" });
+  if (error) throw error;
+
+  const [{ error: sessionError }, { error: attemptError }, { error: auditError }] = await Promise.all([
+    adminClient.from("student_auth_sessions").delete().eq("student_id_number", studentId),
+    adminClient.from("student_pin_attempts").delete().eq("student_id_number", studentId),
+    adminClient.from("student_pin_audit").insert({
+      student_id_number: studentId,
+      grade,
+      section,
+      action: "reset",
+      admin_user_id: adminUserId,
+    }),
+  ]);
+  if (sessionError) console.error("Could not revoke previous student session", sessionError);
+  if (attemptError) console.error("Could not clear PIN attempt counter", attemptError);
+  if (auditError) console.error("Could not audit student PIN reset", auditError);
+  return { student_id_number: studentId, studentId, displayName: student.full_name, temporaryPin };
+}
+
+async function getAllRosterRows() {
+  const pageSize = 1000;
+  const rows = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const { data, error } = await adminClient.from("student_roster")
+      .select("student_id_number, active")
+      .range(offset, offset + pageSize - 1);
+    if (error) throw error;
+    rows.push(...(data ?? []));
+    if (!data || data.length < pageSize) return rows;
+  }
+}
+
+Deno.serve(async (request) => {
+  if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
+  if (request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
+
+  const authorization = request.headers.get("Authorization");
+  if (!authorization) return jsonResponse({ error: "Unauthorized" }, 401);
+  const userClient = userClientFor(authorization);
+  const { data: { user }, error: userError } = await userClient.auth.getUser();
+  if (userError || !user) return jsonResponse({ error: "Unauthorized" }, 401);
+
+  let body: Record<string, unknown>;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "Request body must be valid JSON" }, 400);
+  }
+
+  try {
+    if (!await isAdmin(user.id)) return jsonResponse({ error: "Administrator access required" }, 403);
+
+    if (body.action === "list") return jsonResponse(await listAdminData());
+
+    if (body.action === "roster") {
+      if (typeof body.grade !== "string" || !examGrades.has(body.grade) ||
+          typeof body.section !== "string" || !isValidExamSection(body.grade, body.section)) {
+        return jsonResponse({ error: "Choose a valid grade and section" }, 400);
+      }
+      const roster = await getStudentRoster(adminClient, body.grade, body.section);
+      return jsonResponse({
+        roster: roster.map((student) => ({
+          student_id_number: student.student_id_number,
+          studentId: student.student_id_number,
+          displayName: student.full_name,
+          active: student.active,
+        })),
+      });
+    }
+
+    if (body.action === "preview-roster-csv" || body.action === "import-roster-csv") {
+      if (typeof body.csv !== "string") return jsonResponse({ error: "Upload a CSV file to continue" }, 400);
+      let students: ReturnType<typeof parseStudentRosterCsv>;
+      try {
+        students = parseStudentRosterCsv(body.csv);
+      } catch (error) {
+        return jsonResponse({ error: error instanceof Error ? error.message : "CSV validation failed" }, 400);
+      }
+
+      if (body.action === "preview-roster-csv") {
+        const existing = await getAllRosterRows();
+        const existingById = new Map(existing.map((student) => [student.student_id_number, student]));
+        const incomingIds = new Set(students.map((student) => student.student_id_number));
+        const insertedRows = students.filter((student) => !existingById.has(student.student_id_number)).length;
+        const updatedRows = students.length - insertedRows;
+        const deactivatedRows = existing.filter((student) => student.active && !incomingIds.has(student.student_id_number)).length;
+        return jsonResponse({
+          sourceRows: students.length,
+          insertedRows,
+          updatedRows,
+          deactivatedRows,
+          inactiveInSource: students.filter((student) => !student.active).length,
+        });
+      }
+
+      const { data, error } = await adminClient.rpc("import_student_roster", {
+        p_rows: students,
+        p_imported_by: user.id,
+      });
+      if (error) {
+        if (error.code.startsWith("22") || error.code.startsWith("23") || error.code === "P0001") {
+          return jsonResponse({ error: error.message }, 400);
+        }
+        throw error;
+      }
+      return jsonResponse(data);
+    }
+
+    if (body.action === "list-pin-reset-requests") {
+      const { data, error } = await adminClient.from("student_pin_reset_requests")
+        .select("id, student_id_number, student_id, grade, section, requested_at, requested_by")
+        .eq("status", "pending").order("requested_at").limit(200);
+      if (error) throw error;
+      return jsonResponse({ requests: data ?? [] });
+    }
+
+    if (body.action === "resolve-pin-reset-request") {
+      if (typeof body.requestId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.requestId) ||
+          !["reset", "dismiss"].includes(String(body.decision))) {
+        return jsonResponse({ error: "Choose a valid reset request and action" }, 400);
+      }
+      const { data: resetRequest, error: requestError } = await adminClient.from("student_pin_reset_requests")
+        .select("id, student_id_number, student_id, grade, section")
+        .eq("id", body.requestId).eq("status", "pending").maybeSingle();
+      if (requestError) throw requestError;
+      if (!resetRequest) return jsonResponse({ error: "This request is no longer pending" }, 404);
+
+      if (body.decision === "dismiss") {
+        const { error } = await adminClient.from("student_pin_reset_requests").update({
+          status: "dismissed",
+          resolved_at: new Date().toISOString(),
+          resolved_by: user.id,
+        }).eq("id", resetRequest.id).eq("status", "pending");
+        if (error) throw error;
+        return jsonResponse({ ok: true, dismissed: true });
+      }
+
+      const reset = await resetStudentPin(
+        resetRequest.grade,
+        resetRequest.section,
+        resetRequest.student_id_number,
+        user.id,
+      );
+      if (!reset) return jsonResponse({ error: "Student is no longer active in the selected section" }, 404);
+      const { error: resolveError } = await adminClient.from("student_pin_reset_requests").update({
+        status: "resolved",
+        resolved_at: new Date().toISOString(),
+        resolved_by: user.id,
+      }).eq("id", resetRequest.id).eq("status", "pending");
+      if (resolveError) console.error("PIN reset succeeded but request status could not be updated", resolveError);
+      return jsonResponse({ ...reset, requestResolved: !resolveError });
+    }
+
+    if (body.action === "initialize-section-pins") {
+      if (typeof body.grade !== "string" || !examGrades.has(body.grade) ||
+          typeof body.section !== "string" || !isValidExamSection(body.grade, body.section)) {
+        return jsonResponse({ error: "Choose a valid grade and section" }, 400);
+      }
+
+      const activeStudents = await getStudentRoster(adminClient, body.grade, body.section, true);
+      if (activeStudents.length === 0) return jsonResponse({ error: "The selected section has no active students" }, 404);
+      const uniqueStudentIds = activeStudents.map((student) => student.student_id_number);
+
+      const { data: existing, error: existingError } = await adminClient.from("student_credentials")
+        .select("student_id_number").in("student_id_number", uniqueStudentIds);
+      if (existingError) throw existingError;
+      const existingIds = new Set((existing ?? []).map((credential) => credential.student_id_number));
+      const missingStudents = activeStudents.filter((student) => !existingIds.has(student.student_id_number));
+      const created = await Promise.all(missingStudents.map(async (student) => {
+        const studentIdNumber = student.student_id_number;
+        let temporaryPin = generateTemporaryPin();
+        while (temporaryPin === studentIdNumber) temporaryPin = generateTemporaryPin();
+        return {
+          student_id_number: studentIdNumber,
+          grade: body.grade as string,
+          section: body.section as string,
+          pin_hash: await hashStudentPin(temporaryPin),
+          must_change_pin: true,
+          temporaryPin,
+          displayName: student.full_name,
+        };
+      }));
+
+      if (created.length > 0) {
+        const { error } = await adminClient.from("student_credentials").insert(created.map((entry) => ({
+          student_id_number: entry.student_id_number,
+          grade: entry.grade,
+          section: entry.section,
+          pin_hash: entry.pin_hash,
+          must_change_pin: true,
+        })));
+        if (error) {
+          if (error.code === "23505") return jsonResponse({ error: "Some PINs were initialized by another admin. Refresh and retry." }, 409);
+          throw error;
+        }
+        const { error: auditError } = await adminClient.from("student_pin_audit").insert(created.map((entry) => ({
+          student_id_number: entry.student_id_number,
+          grade: entry.grade,
+          section: entry.section,
+          action: "initialize",
+          admin_user_id: user.id,
+        })));
+        if (auditError) console.error("Could not audit student PIN initialization", auditError);
+      }
+
+      return jsonResponse({
+        initialized: created.length,
+        alreadyInitialized: existingIds.size,
+        temporaryPins: created.map(({ student_id_number, displayName, temporaryPin }) => ({
+          student_id_number,
+          studentId: student_id_number,
+          displayName,
+          temporaryPin,
+        })),
+      });
+    }
+
+    if (body.action === "reset-student-pin") {
+      const studentIdNumber = readStudentIdNumber(body);
+      if (typeof body.grade !== "string" || !examGrades.has(body.grade) ||
+          typeof body.section !== "string" || !isValidExamSection(body.grade, body.section) ||
+          !studentIdNumber) {
+        return jsonResponse({ error: "Provide a valid grade, section, and Student ID Number" }, 400);
+      }
+      const reset = await resetStudentPin(body.grade, body.section, studentIdNumber, user.id);
+      if (!reset) return jsonResponse({ error: "No active student with that ID exists in the selected section" }, 404);
+      return jsonResponse(reset);
+    }
+
+    if (body.action === "create-subject") {
+      if (typeof body.grade !== "string" || !examGrades.has(body.grade) ||
+          typeof body.subjectCode !== "string" || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(body.subjectCode) ||
+          typeof body.subjectName !== "string" || !body.subjectName.trim() || body.subjectName.length > 80) {
+        return jsonResponse({ error: "Provide a valid grade, subject code, and subject name" }, 400);
+      }
+      const { data, error } = await adminClient.from("exam_subjects").insert({
+        grade: body.grade,
+        subject_code: body.subjectCode,
+        subject_name: body.subjectName.trim(),
+        is_active: true,
+      }).select("grade, subject_code, subject_name, is_active, sort_order").single();
+      if (error) return jsonResponse({ error: error.code === "23505" ? "That subject code already exists for this grade" : "Subject could not be created" }, 409);
+      return jsonResponse({ subject: data });
+    }
+
+    if (body.action === "set-subject-active") {
+      if (typeof body.grade !== "string" || !examGrades.has(body.grade) ||
+          typeof body.subjectCode !== "string" || typeof body.isActive !== "boolean") {
+        return jsonResponse({ error: "Invalid subject update" }, 400);
+      }
+      const { error } = await adminClient.from("exam_subjects")
+        .update({ is_active: body.isActive })
+        .eq("grade", body.grade).eq("subject_code", body.subjectCode);
+      if (error) throw error;
+      return jsonResponse({ ok: true });
+    }
+
+    if (body.action === "assign-teacher" || body.action === "remove-teacher-assignment") {
+      const terms = body.terms;
+      if (typeof body.email !== "string" || !body.email.includes("@") ||
+          typeof body.grade !== "string" || !examGrades.has(body.grade) ||
+          typeof body.subjectCode !== "string" ||
+          !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(body.subjectCode) ||
+          typeof body.section !== "string" || !isValidExamSection(body.grade, body.section) ||
+          !Array.isArray(terms) || terms.length === 0 ||
+          terms.some((term) => !Number.isInteger(term) || ![1, 2, 3].includes(term)) ||
+          new Set(terms).size !== terms.length) {
+        return jsonResponse({ error: "Provide a teacher email and valid grade, subject, section, and terms" }, 400);
+      }
+
+      const { data: subject, error: subjectError } = await adminClient.from("exam_subjects")
+        .select("grade").eq("grade", body.grade).eq("subject_code", body.subjectCode)
+        .eq("is_active", true).maybeSingle();
+      if (subjectError) throw subjectError;
+      if (!subject) return jsonResponse({ error: "Create or activate this subject before assigning a teacher" }, 409);
+
+      const teacher = await findAuthUser(body.email);
+      if (!teacher) return jsonResponse({ error: "No Supabase Auth account exists for that email" }, 404);
+      const rows = terms.map((term) => ({
+        user_id: teacher.id,
+        grade: body.grade,
+        subject_code: body.subjectCode,
+        section: body.section,
+        term,
+      }));
+
+      if (body.action === "assign-teacher") {
+        const { error } = await adminClient.from("teacher_assignments")
+          .upsert(rows, { onConflict: "user_id,grade,subject_code,section,term" });
+        if (error) throw error;
+      } else {
+        const { error } = await adminClient.from("teacher_assignments").delete()
+          .eq("user_id", teacher.id).eq("grade", body.grade)
+          .eq("subject_code", body.subjectCode).eq("section", body.section)
+          .in("term", terms);
+        if (error) throw error;
+      }
+      return jsonResponse({ ok: true });
+    }
+
+    return jsonResponse({ error: "Unknown administrator action" }, 400);
+  } catch (error) {
+    console.error("exam-admin failed", error);
+    return jsonResponse({ error: "Administrator request could not be completed" }, 500);
+  }
+});

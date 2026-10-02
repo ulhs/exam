@@ -1,7 +1,5 @@
-# Student photos (privacy)
+# Student photos and private exam/student data
 assets/students-photo/
-
-# Private exam source data
 grade*/students-list.js
 grade*/answer-key.js
 grade*/exam-questions.js
@@ -9,15 +7,36 @@ grade9/exam-questions-version2.json
 grade9/grade9-question bank.txt
 private-json/
 
-# Local development and maintenance files
+# Private roster imports and temporary PIN exports
+*roster*.csv
+students_rows*.csv
+*temporary-pin*.csv
+*temporary-pins*.csv
+
+# Exam result exports
+examinees-summary-results.xlsx
+*-examinees-summary-results.xlsx
+
+# Local credentials and environment overrides
+.env
+.env.*
+!.env.example
+
+# Local development, build, and maintenance files
 tools/
 start_server.bat
 supabase/.temp/
+.supabase/
+node_modules/
+_site/
 
-# Exam results (contains student scores)
-examinees-summary-results.xlsx
-
-# OS generated files
+# Temporary and editor-generated files
+*.log
+*.tmp
+*.bak
+*.swp
+*.swo
+*.orig
 .DS_Store
 Thumbs.db
 
@@ -29,7 +48,3 @@ Thumbs.db
 *.ntvs*
 *.njsproj
 *.sln
-*.sw?
-
-supabase/.temp/
-start_server.bat
