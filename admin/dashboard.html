@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Dashboard - Assessment Portal</title>
     <link rel="icon" type="image/png" href="../assets/ulhs-logo.png">
-    <link rel="stylesheet" href="../style.css?v=1.4.2">
+    <script src="../assets/theme.js?v=1.0.0"></script>
+    <link rel="stylesheet" href="../style.css?v=1.4.5">
     <style>
         body.admin-dashboard {
             box-sizing: border-box;
@@ -311,6 +312,7 @@
                 width: 100%;
                 height: auto;
                 min-height: calc(100vh - 24px);
+                min-height: calc(100svh - 24px);
                 padding: 16px;
                 border-radius: 12px;
             }
@@ -374,6 +376,22 @@
                 grid-template-columns: 1fr;
             }
         }
+        @media (max-width: 480px) {
+            body.admin-dashboard { padding: 8px; }
+            .dashboard-container { min-height: calc(100vh - 16px); min-height: calc(100svh - 16px); padding: 12px; }
+            .dashboard-brand { align-items: center; gap: 8px; }
+            .dashboard-brand img { flex: 0 0 38px; width: 38px; height: 38px; }
+            .dashboard-brand h1 { font-size: 1.05rem; }
+            .dashboard-tab { min-width: 82px; padding: 9px 8px; font-size: 0.84rem; }
+            .stats-grid { gap: 7px; }
+            .stat-card { padding: 10px 6px; }
+            .stat-card h3 { font-size: 1.15rem; }
+            .stat-card p { font-size: 0.7rem; overflow-wrap: anywhere; }
+            .subject-card { padding: 13px; }
+            .subject-actions > .btn { flex: 1 1 100%; }
+            .results-toolbar .reset-select { min-width: 0; }
+            .results-table-container { max-width: 100%; }
+        }
     </style>
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="../assets/supabase-client.js?v=1.0.0"></script>
@@ -398,6 +416,9 @@
         })();
     </script>
 
+    <div id="top-right-ui">
+        <button class="fab" type="button" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false">☾</button>
+    </div>
     <div class="dashboard-container">
         <header class="dashboard-header">
             <div class="dashboard-brand">
@@ -1445,7 +1466,9 @@
         manageTermLevelSelect.addEventListener('change', loadStudentResults);
 
         function csvCell(value) {
-            return `"${String(value ?? '').replace(/"/g, '""')}"`;
+            const text = String(value ?? '');
+            const safeText = /^[\t\r ]*[=+\-@]/.test(text) ? `'${text}` : text;
+            return `"${safeText.replace(/"/g, '""')}"`;
         }
 
         function downloadTemporaryPins(records, fileName) {
@@ -1460,13 +1483,16 @@
                     record.temporaryPin,
                 ].map(csvCell).join(','));
             });
-            const blob = new Blob([`${lines.join('\r\n')}\r\n`], { type: 'text/csv;charset=utf-8' });
+            const blob = new Blob([`\uFEFF${lines.join('\r\n')}\r\n`], { type: 'text/csv;charset=utf-8' });
             const url = URL.createObjectURL(blob);
             const link = document.createElement('a');
             link.href = url;
             link.download = fileName;
+            link.hidden = true;
+            document.body.appendChild(link);
             link.click();
-            URL.revokeObjectURL(url);
+            link.remove();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
         }
 
         async function loadPinResetRequests() {
@@ -1508,7 +1534,7 @@
                                 displayName: outcome.displayName,
                                 temporaryPin: outcome.temporaryPin,
                             }], `student-${outcome.studentId}-temporary-pin.csv`);
-                            pinStatus.textContent = `PIN reset for ${outcome.displayName}. Deliver the downloaded temporary PIN privately.`;
+                            pinStatus.textContent = `PIN reset for ${outcome.displayName}. The student must change it before starting an exam. Deliver the downloaded temporary PIN privately.`;
                             pinStatus.style.color = '#18794e';
                             await loadPinResetRequests();
                         } catch (error) {
@@ -1565,11 +1591,14 @@
                     downloadTemporaryPins(pins.map((entry) => ({ ...entry, grade, section })), `grade${grade}-${section}-temporary-pins.csv`);
                 }
                 pinStatus.textContent = pins.length
-                    ? `Issued ${pins.length} temporary PINs. Existing credentials were left unchanged. Keep the downloaded file private.`
+                    ? `Issued ${pins.length} temporary PINs. Students must change them before starting an exam. Existing credentials were left unchanged. Keep the downloaded file private.`
                     : 'All active students in this section already have PINs; nothing was changed.';
                 pinStatus.style.color = '#18794e';
             } catch (error) {
-                pinStatus.textContent = error.message || 'Could not initialize PINs for this section.';
+                console.error('PIN initialization failed:', error);
+                pinStatus.textContent = error.message === 'Administrator request could not be completed'
+                    ? 'PIN initialization failed. No temporary PIN file was returned. Ask the administrator to check the exam-admin Function logs and confirm STUDENT_PIN_PEPPER is set to a server-only value of at least 32 characters. Do not retry until the cause is checked.'
+                    : error.message || 'Could not initialize PINs for this section.';
                 pinStatus.style.color = '#e74c3c';
             } finally {
                 initializePinsBtn.disabled = false;

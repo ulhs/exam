@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Teacher / Admin Login - Assessment Portal</title>
     <link rel="icon" type="image/png" href="../assets/ulhs-logo.png">
-    <link rel="stylesheet" href="../style.css?v=1.4.2">
+    <script src="../assets/theme.js?v=1.0.0"></script>
+    <link rel="stylesheet" href="../style.css?v=1.4.5">
     <style>
         .login-form {
             display: flex;
@@ -53,7 +54,7 @@
 <body class="footer-page">
     <div id="top-right-ui">
         <button id="bg-toggle" class="fab" title="Change Background">BG</button>
-        <button id="theme-toggle" class="fab" title="Switch to Dark">☾</button>
+        <button id="theme-toggle" class="fab" type="button" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false">☾</button>
     </div>
     <div class="container">
         <img src="../assets/ulhs-logo.png" alt="School Logo" class="school-logo" />
@@ -80,19 +81,10 @@
 
     <script>
         const bgToggle = document.getElementById('bg-toggle');
-        const themeToggle = document.getElementById('theme-toggle');
         let bgIndex = 1;
 
         function applyBackground() {
             document.body.style.backgroundImage = 'url("../assets/background-images/bg' + bgIndex + '.png")';
-        }
-
-        function updateThemeToggleLabel() {
-            const isDark = document.body.classList.contains('dark-mode');
-            if (themeToggle) {
-                themeToggle.title = isDark ? 'Switch to Light' : 'Switch to Dark';
-                themeToggle.textContent = isDark ? '☀' : '☾';
-            }
         }
 
         if (bgToggle) {
@@ -102,15 +94,7 @@
             });
         }
 
-        if (themeToggle) {
-            themeToggle.addEventListener('click', () => {
-                document.body.classList.toggle('dark-mode');
-                updateThemeToggleLabel();
-            });
-        }
-
         applyBackground();
-        updateThemeToggleLabel();
     </script>
 
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>

@@ -83,7 +83,13 @@ async function getRosterStudent(grade: string, section: string, studentId: strin
   return await getActiveRosterStudent(adminClient, studentId, grade, section);
 }
 
-async function resetStudentPin(grade: string, section: string, studentId: string, adminUserId: string) {
+async function resetStudentPin(
+  grade: string,
+  section: string,
+  studentId: string,
+  adminUserId: string,
+  requestId?: string,
+) {
   studentId = await resolveStudentIdNumber(adminClient, studentId, grade, section);
   const student = await getRosterStudent(grade, section, studentId);
   if (!student) return null;
@@ -91,31 +97,30 @@ async function resetStudentPin(grade: string, section: string, studentId: string
   let temporaryPin = generateTemporaryPin();
   while (temporaryPin === studentId) temporaryPin = generateTemporaryPin();
   const pinHash = await hashStudentPin(temporaryPin);
-  const { error } = await adminClient.from("student_credentials").upsert({
-    student_id_number: studentId,
-    grade,
-    section,
-    pin_hash: pinHash,
-    must_change_pin: true,
-    updated_at: new Date().toISOString(),
-  }, { onConflict: "student_id" });
+  const { data: reset, error } = await adminClient.rpc("reset_student_pin", {
+    p_student_id_number: studentId,
+    p_grade: grade,
+    p_section: section,
+    p_pin_hash: pinHash,
+    p_admin_user_id: adminUserId,
+    p_request_id: requestId ?? null,
+  });
   if (error) throw error;
-
-  const [{ error: sessionError }, { error: attemptError }, { error: auditError }] = await Promise.all([
-    adminClient.from("student_auth_sessions").delete().eq("student_id_number", studentId),
-    adminClient.from("student_pin_attempts").delete().eq("student_id_number", studentId),
-    adminClient.from("student_pin_audit").insert({
-      student_id_number: studentId,
-      grade,
-      section,
-      action: "reset",
-      admin_user_id: adminUserId,
-    }),
-  ]);
-  if (sessionError) console.error("Could not revoke previous student session", sessionError);
-  if (attemptError) console.error("Could not clear PIN attempt counter", attemptError);
-  if (auditError) console.error("Could not audit student PIN reset", auditError);
+  if (!reset) return null;
   return { student_id_number: studentId, studentId, displayName: student.full_name, temporaryPin };
+}
+
+async function mapInBatches<T, R>(
+  values: T[],
+  batchSize: number,
+  mapper: (value: T) => Promise<R>,
+): Promise<R[]> {
+  const results: R[] = [];
+  for (let offset = 0; offset < values.length; offset += batchSize) {
+    const batch = values.slice(offset, offset + batchSize);
+    results.push(...await Promise.all(batch.map(mapper)));
+  }
+  return results;
 }
 
 async function getAllRosterRows() {
@@ -241,15 +246,10 @@ Deno.serve(async (request) => {
         resetRequest.section,
         resetRequest.student_id_number,
         user.id,
+        resetRequest.id,
       );
-      if (!reset) return jsonResponse({ error: "Student is no longer active in the selected section" }, 404);
-      const { error: resolveError } = await adminClient.from("student_pin_reset_requests").update({
-        status: "resolved",
-        resolved_at: new Date().toISOString(),
-        resolved_by: user.id,
-      }).eq("id", resetRequest.id).eq("status", "pending");
-      if (resolveError) console.error("PIN reset succeeded but request status could not be updated", resolveError);
-      return jsonResponse({ ...reset, requestResolved: !resolveError });
+      if (!reset) return jsonResponse({ error: "Student is no longer active or this request is no longer pending" }, 409);
+      return jsonResponse({ ...reset, requestResolved: true });
     }
 
     if (body.action === "initialize-section-pins") {
@@ -267,7 +267,7 @@ Deno.serve(async (request) => {
       if (existingError) throw existingError;
       const existingIds = new Set((existing ?? []).map((credential) => credential.student_id_number));
       const missingStudents = activeStudents.filter((student) => !existingIds.has(student.student_id_number));
-      const created = await Promise.all(missingStudents.map(async (student) => {
+      const created = await mapInBatches(missingStudents, 8, async (student) => {
         const studentIdNumber = student.student_id_number;
         let temporaryPin = generateTemporaryPin();
         while (temporaryPin === studentIdNumber) temporaryPin = generateTemporaryPin();
@@ -280,7 +280,7 @@ Deno.serve(async (request) => {
           temporaryPin,
           displayName: student.full_name,
         };
-      }));
+      });
 
       if (created.length > 0) {
         const { error } = await adminClient.from("student_credentials").insert(created.map((entry) => ({
@@ -401,7 +401,24 @@ Deno.serve(async (request) => {
 
     return jsonResponse({ error: "Unknown administrator action" }, 400);
   } catch (error) {
-    console.error("exam-admin failed", error);
+    const action = typeof body.action === "string" ? body.action : "unknown";
+    const errorCode = error && typeof error === "object" && "code" in error &&
+        typeof error.code === "string"
+      ? error.code
+      : undefined;
+    console.error("exam-admin failed", { action, errorCode, error });
+    if ((action === "initialize-section-pins" || action === "reset-student-pin" ||
+        action === "resolve-pin-reset-request") &&
+        error instanceof Error && error.message === "Student PIN pepper is not configured") {
+      return jsonResponse({
+        error: "PIN security is not configured. Set the server-only STUDENT_PIN_PEPPER secret to a value of at least 32 characters, then retry.",
+      }, 503);
+    }
+    if (action === "initialize-section-pins") {
+      return jsonResponse({
+        error: "PIN initialization failed. No temporary PIN file was created. Check the exam-admin Edge Function logs and verify STUDENT_PIN_PEPPER and the current database schema before retrying.",
+      }, 500);
+    }
     return jsonResponse({ error: "Administrator request could not be completed" }, 500);
   }
 });

@@ -517,6 +517,107 @@ alter table public.exam_results add column if not exists student_name text not n
 alter table public.exam_results add column if not exists assessment_mode text not null default 'official';
 alter table public.exam_results add column if not exists term smallint not null default 1 check (term in (1, 2, 3));
 
+create or replace function public.reset_student_pin(
+    p_student_id_number text,
+    p_grade text,
+    p_section text,
+    p_pin_hash text,
+    p_admin_user_id uuid,
+    p_request_id uuid default null
+)
+returns boolean
+language plpgsql
+security definer
+set search_path = ''
+as $function$
+declare
+    pending_request public.student_pin_reset_requests%rowtype;
+begin
+    if p_request_id is not null then
+        select *
+        into pending_request
+        from public.student_pin_reset_requests
+        where id = p_request_id
+          and status = 'pending'
+        for update;
+
+        if not found
+           or pending_request.student_id_number is distinct from p_student_id_number
+           or pending_request.grade is distinct from p_grade
+           or pending_request.section is distinct from p_section then
+            return false;
+        end if;
+    end if;
+
+    insert into public.student_credentials (
+        student_id,
+        student_id_number,
+        grade,
+        section,
+        pin_hash,
+        must_change_pin,
+        updated_at
+    )
+    values (
+        p_student_id_number,
+        p_student_id_number,
+        p_grade,
+        p_section,
+        p_pin_hash,
+        true,
+        now()
+    )
+    on conflict (student_id) do update
+    set student_id_number = excluded.student_id_number,
+        grade = excluded.grade,
+        section = excluded.section,
+        pin_hash = excluded.pin_hash,
+        must_change_pin = true,
+        updated_at = excluded.updated_at;
+
+    delete from public.student_auth_sessions
+    where student_id_number = p_student_id_number;
+
+    delete from public.student_pin_attempts
+    where student_id_number = p_student_id_number
+      and grade = p_grade
+      and section = p_section;
+
+    insert into public.student_pin_audit (
+        student_id,
+        student_id_number,
+        grade,
+        section,
+        action,
+        admin_user_id
+    )
+    values (
+        p_student_id_number,
+        p_student_id_number,
+        p_grade,
+        p_section,
+        'reset',
+        p_admin_user_id
+    );
+
+    if p_request_id is not null then
+        update public.student_pin_reset_requests
+        set status = 'resolved',
+            resolved_at = now(),
+            resolved_by = p_admin_user_id
+        where id = p_request_id
+          and status = 'pending';
+    end if;
+
+    return true;
+end
+$function$;
+
+revoke all on function public.reset_student_pin(text, text, text, text, uuid, uuid)
+    from public, anon, authenticated;
+grant execute on function public.reset_student_pin(text, text, text, text, uuid, uuid)
+    to service_role;
+
 alter table public.admin_users enable row level security;
 alter table public.student_roster enable row level security;
 alter table public.student_roster_imports enable row level security;

@@ -5,7 +5,8 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Upper Labay High School | Trimester Examination Portal</title>
     <link rel="icon" type="image/png" href="assets/ulhs-logo.png">
-    <link rel="stylesheet" href="style.css?v=1.4.2"> <!-- Shared CSS -->
+    <script src="assets/theme.js?v=1.0.0"></script>
+    <link rel="stylesheet" href="style.css?v=1.4.5"> <!-- Shared CSS -->
     <style>
         .selection-controls {
             display: grid;
@@ -30,6 +31,7 @@
             font: inherit;
         }
         #continue-button {
+            box-sizing: border-box;
             width: min(100%, 320px);
             margin: 8px auto 0;
         }
@@ -44,12 +46,16 @@
             cursor: not-allowed;
             pointer-events: none;
         }
+        @media (max-width: 480px) {
+            .main-menu h1 { font-size: 1.45rem; line-height: 1.25; }
+            #leaderboards-link { box-sizing: border-box; width: 100%; padding: 10px 14px !important; }
+        }
     </style>
 </head>
 <body class="footer-page">
     <div id="top-right-ui">
         <button id="bg-toggle" class="fab" title="Change Background">BG</button>
-        <button id="theme-toggle" class="fab" title="Switch to Dark">☾</button>
+        <button id="theme-toggle" class="fab" type="button" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false">☾</button>
     </div>
     <div class="container main-menu">
         <img src="assets/ulhs-logo.png" alt="School Logo" class="school-logo" />
@@ -82,14 +88,13 @@
             <a id="leaderboards-link" aria-disabled="true" tabindex="-1" class="btn" style="display: inline-block; background: linear-gradient(135deg, #f1c40f, #f39c12); color: white; padding: 10px 30px; border-radius: 50px; text-align: center; text-decoration: none; font-weight: bold; box-shadow: 0 4px 15px rgba(241, 196, 15, 0.3);">🏆 View Leaderboards</a>
         </div>
         <div style="margin-top: 20px; text-align: center;">
-            <a href="admin/index.html" style="color: #666; font-size: 0.8em; text-decoration: none;">Admin Login</a>
+            <a href="admin/index.html" style="color: #666; font-size: 0.8em; text-decoration: none;">Teacher / Admin Login</a>
         </div>
     </div>
     <footer class="app-footer">© 2026 Sir Chris | Developed with ❤️ <a class="facebook-link" href="https://www.facebook.com/sirchrisperegrino" target="_blank" rel="noopener noreferrer" aria-label="Visit Sir Chris on Facebook" title="Facebook">f</a></footer>
 
     <script>
         const bgToggle = document.getElementById('bg-toggle');
-        const themeToggle = document.getElementById('theme-toggle');
         const termSelect = document.getElementById('term-select');
         const gradeSelect = document.getElementById('grade-select');
         const continueButton = document.getElementById('continue-button');
@@ -135,14 +140,6 @@
             document.body.style.backgroundImage = 'url("assets/background-images/bg' + bgIndex + '.png")';
         }
 
-        function updateThemeToggleLabel() {
-            const isDark = document.body.classList.contains('dark-mode');
-            if (themeToggle) {
-                themeToggle.title = isDark ? 'Switch to Light' : 'Switch to Dark';
-                themeToggle.textContent = isDark ? '☀' : '☾';
-            }
-        }
-
         if (bgToggle) {
             bgToggle.addEventListener('click', () => {
                 bgIndex = bgIndex % 10 + 1;
@@ -150,15 +147,7 @@
             });
         }
 
-        if (themeToggle) {
-            themeToggle.addEventListener('click', () => {
-                document.body.classList.toggle('dark-mode');
-                updateThemeToggleLabel();
-            });
-        }
-
         applyBackground();
-        updateThemeToggleLabel();
     </script>
 </body>
 </html>

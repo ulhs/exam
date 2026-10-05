@@ -15,7 +15,6 @@ if (scoreDisplay) {
 const backBtn = document.querySelector(".btn-home");
 const nameBadge = document.getElementById("student-name-badge");
 const bgToggle = document.getElementById("bg-toggle");
-const themeToggle = document.getElementById("theme-toggle");
 const _audioProbe = document.createElement("audio");
 const _audioExt = _audioProbe && _audioProbe.canPlayType && _audioProbe.canPlayType("audio/wav") ? "wav" : "mp3";
 const correctAudio = new Audio("../assets/sounds/correct." + _audioExt);
@@ -133,7 +132,9 @@ const uiText = isTleExam ? {
     timeLeft: "Natitirang Oras"
 };
 if (backBtn) {
-    backBtn.textContent = isTleExam ? "Back to Menu" : "Bumalik sa Menu";
+    const backLabel = isTleExam ? "Back to Menu" : "Bumalik sa Menu";
+    backBtn.setAttribute("aria-label", backLabel);
+    backBtn.title = backLabel;
     backBtn.href = `../index.html?term=${config.term || 1}`;
 }
 const loaderTextEl = loaderEl ? loaderEl.querySelector(".loader-text") : null;
@@ -209,6 +210,35 @@ function shuffleQuestions(items) {
     return shuffled;
 }
 
+function createFieldIcon(iconName) {
+    const paths = {
+        "id-card": '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10" r="2"/><path d="M5.5 16c.7-1.5 1.7-2.2 3-2.2s2.3.7 3 2.2M14 9h4M14 13h4"/>',
+        lock: '<rect x="4" y="10" width="16" height="11" rx="2"/><path d="M8 10V7a4 4 0 0 1 8 0v3M12 14v3"/>',
+        book: '<path d="M4 5.5A2.5 2.5 0 0 1 6.5 3H20v16H6.5A2.5 2.5 0 0 0 4 21z"/><path d="M4 5.5v13A2.5 2.5 0 0 1 6.5 16H20M8 7h8"/>',
+        assessment: '<path d="M8 4H6a2 2 0 0 0-2 2v14h16V6a2 2 0 0 0-2-2h-2"/><rect x="9" y="2" width="6" height="4" rx="1"/><path d="m8 12 2 2 4-4M8 17h8"/>',
+        students: '<circle cx="9" cy="8" r="3"/><path d="M3 20a6 6 0 0 1 12 0M16 5.5a3 3 0 0 1 0 5.8M18 14a5 5 0 0 1 3 4.5"/>',
+    };
+    const icon = document.createElement("span");
+    icon.className = "mode-icon";
+    icon.setAttribute("aria-hidden", "true");
+    icon.innerHTML = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">${paths[iconName]}</svg>`;
+    return icon;
+}
+
+function createCredentialField(input, iconName) {
+    const field = document.createElement("div");
+    field.className = "name-input-field";
+    field.append(createFieldIcon(iconName), input);
+    return field;
+}
+
+function createSelectField(iconName) {
+    const field = document.createElement("div");
+    field.className = "mode-field";
+    field.appendChild(createFieldIcon(iconName));
+    return field;
+}
+
 async function showNameForm() {
     questionEl.textContent = uiText.enterName + config.examTitle;
     optionsContainer.innerHTML = "";
@@ -219,6 +249,7 @@ async function showNameForm() {
     input.className = "name-input";
     input.autocomplete = "off";
     input.maxLength = 32;
+    const studentIdField = createCredentialField(input, "id-card");
     const pinInput = document.createElement("input");
     pinInput.type = "password";
     pinInput.placeholder = uiText.pinPlaceholder;
@@ -227,6 +258,7 @@ async function showNameForm() {
     pinInput.inputMode = "numeric";
     pinInput.autocomplete = "current-password";
     pinInput.maxLength = 8;
+    const pinField = createCredentialField(pinInput, "lock");
     const pinChangeFields = document.createElement("div");
     pinChangeFields.style.display = "none";
     const newPinInput = document.createElement("input");
@@ -245,7 +277,10 @@ async function showNameForm() {
     confirmPinInput.inputMode = "numeric";
     confirmPinInput.autocomplete = "new-password";
     confirmPinInput.maxLength = 8;
-    pinChangeFields.append(newPinInput, confirmPinInput);
+    pinChangeFields.append(
+        createCredentialField(newPinInput, "lock"),
+        createCredentialField(confirmPinInput, "lock"),
+    );
     let requiresPinChange = false;
     let currentPin = "";
 
@@ -255,8 +290,7 @@ async function showNameForm() {
     startBtn.disabled = true;
     startBtn.style.marginTop = "10px";
 
-    const subjectField = document.createElement("div");
-    subjectField.className = "mode-field";
+    const subjectField = createSelectField("book");
     const subjectSelect = document.createElement("select");
     subjectSelect.className = "mode-select";
     subjectSelect.setAttribute("aria-label", isTleExam ? "Subject" : "Asignatura");
@@ -266,10 +300,7 @@ async function showNameForm() {
     const modeField = document.createElement("div");
     modeField.className = "mode-field";
 
-    const modeIcon = document.createElement("span");
-    modeIcon.className = "mode-icon";
-    modeIcon.textContent = "▣";
-
+    const modeIcon = createFieldIcon("assessment");
     const modeSelect = document.createElement("select");
     modeSelect.className = "mode-select";
     modeSelect.setAttribute("aria-label", uiText.modeAriaLabel);
@@ -282,8 +313,7 @@ async function showNameForm() {
     modeField.appendChild(modeIcon);
     modeField.appendChild(modeSelect);
 
-    const sectionField = document.createElement("div");
-    sectionField.className = "mode-field";
+    const sectionField = createSelectField("students");
     const sectionSelect = document.createElement("select");
     sectionSelect.className = "mode-select";
     sectionSelect.setAttribute("aria-label", isTleExam ? "Class section" : "Seksyon ng klase");
@@ -324,8 +354,8 @@ async function showNameForm() {
     enyeHint.style.marginTop = "8px";
     enyeHint.style.color = "#666";
 
-    optionsContainer.appendChild(input);
-    optionsContainer.appendChild(pinInput);
+    optionsContainer.appendChild(studentIdField);
+    optionsContainer.appendChild(pinField);
     optionsContainer.appendChild(pinChangeFields);
     optionsContainer.appendChild(subjectField);
     optionsContainer.appendChild(sectionField);
@@ -358,6 +388,7 @@ async function showNameForm() {
             subjectSelect.value = requestedSubjectCode;
             subjectSelect.dispatchEvent(new Event("change"));
         }
+
     }
     updateStartButtonState();
 
@@ -416,7 +447,7 @@ async function showNameForm() {
                 currentPin = newPin;
                 pinInput.value = newPin;
                 pinInput.disabled = false;
-                pinInput.style.display = "";
+                pinField.style.display = "";
                 pinChangeFields.style.display = "none";
                 newPinInput.value = "";
                 confirmPinInput.value = "";
@@ -436,7 +467,7 @@ async function showNameForm() {
                     currentPin = pinInput.value;
                     input.disabled = true;
                     pinInput.disabled = true;
-                    pinInput.style.display = "none";
+                    pinField.style.display = "none";
                     newPinInput.required = true;
                     confirmPinInput.required = true;
                     pinChangeFields.style.display = "grid";
@@ -931,14 +962,6 @@ function applyBackground() {
     document.body.style.backgroundImage = "url(../assets/background-images/bg" + bgIndex + ".png)";
 }
 
-function updateThemeToggleLabel() {
-    const isDark = document.body.classList.contains("dark-mode");
-    if (themeToggle) {
-        themeToggle.title = isDark ? "Switch to Light" : "Switch to Dark";
-        themeToggle.textContent = isDark ? "☀" : "☾";
-    }
-}
-
 if (bgToggle) {
     bgToggle.addEventListener("click", () => {
         bgIndex = bgIndex % 10 + 1;
@@ -946,15 +969,7 @@ if (bgToggle) {
     });
 }
 
-if (themeToggle) {
-    themeToggle.addEventListener("click", () => {
-        document.body.classList.toggle("dark-mode");
-        updateThemeToggleLabel();
-    });
-}
-
 applyBackground();
-updateThemeToggleLabel();
 
 function groupDependentQuestions(qs, grade) {
     const blocks = [];

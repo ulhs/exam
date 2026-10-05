@@ -2,15 +2,17 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Grade 7 Assessment</title>
     <link rel="icon" type="image/png" href="../assets/ulhs-logo.png">
-    <link rel="stylesheet" href="../style.css?v=1.4.2"> <!-- Links to the main CSS file -->
+    <script src="../assets/theme.js?v=1.0.0"></script>
+    <link rel="stylesheet" href="../style.css?v=1.4.6">
 </head>
 <body class="footer-page">
     <div id="top-right-ui">
         <span id="student-name-badge" class="name-badge"></span>
         <button id="bg-toggle" class="fab" title="Change Background">BG</button>
-        <button id="theme-toggle" class="fab" title="Switch to Dark">☾</button>
+        <button id="theme-toggle" class="fab" type="button" data-theme-toggle aria-label="Switch to dark theme" aria-pressed="false">☾</button>
     </div>
     <div id="loader-overlay">
         <div class="spinner"></div>
@@ -23,7 +25,9 @@
             <div id="options-container"></div>
         </div>
         <p id="score-display" style="display: none;">Score: 0</p>
-        <a href="../index.html" class="btn btn-home">Back to Menu</a>
+        <a href="../index.html" class="btn btn-home" aria-label="Back to Menu" title="Back to Menu">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg>
+        </a>
     </div>
     <footer class="app-footer">© 2026 Sir Chris | Developed with ❤️ <a class="facebook-link" href="https://www.facebook.com/sirchrisperegrino" target="_blank" rel="noopener noreferrer" aria-label="Visit Sir Chris on Facebook" title="Facebook">f</a></footer>
 
@@ -38,6 +42,6 @@
         };
     </script>
     <script src="../assets/supabase-client.js?v=1.0.0"></script>
-    <script src="../assets/shared-quiz.js?v=1.6.0"></script>
+    <script src="../assets/shared-quiz.js?v=1.6.2"></script>
 </body>
 </html>
