@@ -65,6 +65,8 @@ on conflict do nothing;
 
 Replace `teacher@example.com`, `7`, and `salazar` with the Auth email, grade/subject track, and one of that grade's section slugs. Run the statement separately for each additional section the teacher handles. Each insert grants Terms 1, 2, and 3 for that exact class only. The workspace accepts a validated `questions.json` and matching `answer-key.json`; roster files are no longer accepted or required. Combined exam file size is limited to 1.4 MB. Uploads remain in private Storage. Replacing an exam is blocked if that grade/section/term has a recent unsubmitted session; schedule uploads outside exam windows. Assignments and uploads are authorized again by the Edge Function; hiding controls in the browser is not the access boundary.
 
+More than one teacher can be assigned to the same grade, subject, section, and term. In the admin dashboard, enter multiple teacher Auth emails separated by commas to assign them together.
+
 Deploy the upload function with the other Edge Functions:
 
 ```powershell

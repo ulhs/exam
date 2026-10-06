@@ -29,6 +29,7 @@ supabase/.temp/
 .supabase/
 node_modules/
 _site/
+*.sql
 
 # Temporary and editor-generated files
 *.log

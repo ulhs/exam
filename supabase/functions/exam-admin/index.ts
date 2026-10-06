@@ -357,8 +357,15 @@ Deno.serve(async (request) => {
     }
 
     if (body.action === "assign-teacher" || body.action === "remove-teacher-assignment") {
+      const emailValues: unknown[] = body.action === "assign-teacher" && Array.isArray(body.emails)
+        ? body.emails
+        : [body.email];
+      const emails = emailValues.filter((email): email is string => typeof email === "string")
+        .map((email) => email.trim());
       const terms = body.terms;
-      if (typeof body.email !== "string" || !body.email.includes("@") ||
+      if (emails.length === 0 || emails.length !== emailValues.length ||
+          emails.some((email) => !email.includes("@")) ||
+          new Set(emails.map((email) => email.toLowerCase())).size !== emails.length ||
           typeof body.grade !== "string" || !examGrades.has(body.grade) ||
           typeof body.subjectCode !== "string" ||
           !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(body.subjectCode) ||
@@ -366,7 +373,7 @@ Deno.serve(async (request) => {
           !Array.isArray(terms) || terms.length === 0 ||
           terms.some((term) => !Number.isInteger(term) || ![1, 2, 3].includes(term)) ||
           new Set(terms).size !== terms.length) {
-        return jsonResponse({ error: "Provide a teacher email and valid grade, subject, section, and terms" }, 400);
+        return jsonResponse({ error: "Provide one or more teacher emails and valid grade, subject, section, and terms" }, 400);
       }
 
       const { data: subject, error: subjectError } = await adminClient.from("exam_subjects")
@@ -375,21 +382,26 @@ Deno.serve(async (request) => {
       if (subjectError) throw subjectError;
       if (!subject) return jsonResponse({ error: "Create or activate this subject before assigning a teacher" }, 409);
 
-      const teacher = await findAuthUser(body.email);
-      if (!teacher) return jsonResponse({ error: "No Supabase Auth account exists for that email" }, 404);
-      const rows = terms.map((term) => ({
-        user_id: teacher.id,
-        grade: body.grade,
-        subject_code: body.subjectCode,
-        section: body.section,
-        term,
-      }));
-
       if (body.action === "assign-teacher") {
+        const teachers = await Promise.all(emails.map((email) => findAuthUser(email)));
+        const missingEmail = emails.find((_, index) => !teachers[index]);
+        if (missingEmail) {
+          return jsonResponse({ error: `No Supabase Auth account exists for ${missingEmail}` }, 404);
+        }
+        const foundTeachers = teachers.filter((teacher): teacher is NonNullable<typeof teacher> => teacher !== null);
+        const rows = foundTeachers.flatMap((teacher) => terms.map((term) => ({
+          user_id: teacher.id,
+          grade: body.grade,
+          subject_code: body.subjectCode,
+          section: body.section,
+          term,
+        })));
         const { error } = await adminClient.from("teacher_assignments")
           .upsert(rows, { onConflict: "user_id,grade,subject_code,section,term" });
         if (error) throw error;
       } else {
+        const teacher = await findAuthUser(emails[0]);
+        if (!teacher) return jsonResponse({ error: "No Supabase Auth account exists for that email" }, 404);
         const { error } = await adminClient.from("teacher_assignments").delete()
           .eq("user_id", teacher.id).eq("grade", body.grade)
           .eq("subject_code", body.subjectCode).eq("section", body.section)
