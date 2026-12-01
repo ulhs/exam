@@ -179,17 +179,16 @@
 
             const redirectTo = 'https://ulhs.github.io/exam/admin/index.html';
             const { error } = await supabaseClient.auth.resetPasswordForEmail(email, { redirectTo });
-            showRecoveryForm();
+            errorMsg.style.display = 'none';
+            loginSuccess.style.display = 'none';
             if (error) {
-                recoveryError.textContent = error.message;
-                recoveryError.style.display = 'block';
-                recoveryStatus.style.display = 'none';
+                errorMsg.textContent = error.message;
+                errorMsg.style.display = 'block';
                 return;
             }
 
-            recoveryError.style.display = 'none';
-            recoveryStatus.textContent = 'If an account exists for that email, a password reset link has been sent.';
-            recoveryStatus.style.display = 'block';
+            loginSuccess.textContent = 'If an account exists for that email, a password reset link has been sent. Open the link in your email to choose a new password.';
+            loginSuccess.style.display = 'block';
         });
 
         document.getElementById('back-to-login').addEventListener('click', showLoginForm);
