@@ -657,7 +657,7 @@
                 </section>
                 <section class="section student-form" style="margin-top: 28px;">
                     <h2>Student PIN access</h2>
-                    <p>Initialize temporary PINs from active database roster entries or reset one student's PIN. Temporary PINs are shown only in the downloaded file; deliver it privately.</p>
+                    <p>Initialize missing temporary PINs, reset one student's PIN, or reset all active students in the selected section. Temporary PINs are shown only in a downloaded file; deliver it privately.</p>
                     <div class="admin-controls">
                         <div class="student-fields">
                             <div class="form-group">
@@ -677,6 +677,7 @@
                             </div>
                         </div>
                         <button id="initialize-pins-btn" class="btn g8" type="button">Issue PINs for Uninitialized Students</button>
+                        <button id="reset-section-pins-btn" class="inline-action warning" type="button">Reset All PINs in Section</button>
                         <div class="form-group">
                             <label for="pin-reset-student-id">Student ID Number to reset</label>
                             <input id="pin-reset-student-id" type="text" placeholder="Enter the student's Student ID Number" autocomplete="off">
@@ -715,6 +716,7 @@
         const pinSectionSelect = document.getElementById('pin-section');
         const pinResetStudentIdInput = document.getElementById('pin-reset-student-id');
         const initializePinsBtn = document.getElementById('initialize-pins-btn');
+        const resetSectionPinsBtn = document.getElementById('reset-section-pins-btn');
         const resetStudentPinBtn = document.getElementById('reset-student-pin-btn');
         const pinStatus = document.getElementById('pin-status');
         const pinResetRequestsBody = document.getElementById('pin-reset-requests-body');
@@ -1603,6 +1605,72 @@
                 pinStatus.style.color = '#e74c3c';
             } finally {
                 initializePinsBtn.disabled = false;
+            }
+        });
+
+        resetSectionPinsBtn.addEventListener('click', async () => {
+            const grade = pinGradeSelect.value;
+            const section = pinSectionSelect.value;
+            const pinActionControls = [
+                initializePinsBtn,
+                resetSectionPinsBtn,
+                resetStudentPinBtn,
+                pinGradeSelect,
+                pinSectionSelect,
+            ];
+            pinActionControls.forEach((control) => { control.disabled = true; });
+            pinStatus.textContent = 'Checking the active roster for the selected section...';
+            pinStatus.style.color = '#555';
+
+            try {
+                const preview = await invokeSupabaseFunction('exam-admin', {
+                    action: 'preview-section-pin-reset',
+                    grade,
+                    section,
+                });
+                const activeStudentCount = preview.activeStudentCount;
+                const studentIds = preview.studentIds;
+                if (!Number.isInteger(activeStudentCount) || activeStudentCount < 1 ||
+                    !Array.isArray(studentIds) || studentIds.length !== activeStudentCount) {
+                    throw new Error('Could not verify the active roster for this section.');
+                }
+
+                const confirmed = confirm(
+                    `Reset PINs for all ${activeStudentCount} active students in Grade ${grade} ${sectionLabel(grade, section)}? ` +
+                    'Every current PIN will stop working, and each student must change their temporary PIN before starting an exam. ' +
+                    'This includes active students who do not currently have a PIN. The temporary PIN file must be delivered privately.'
+                );
+                if (!confirmed) {
+                    pinStatus.textContent = 'No PINs were changed.';
+                    return;
+                }
+
+                pinStatus.textContent = `Resetting PINs for ${activeStudentCount} active students...`;
+                const result = await invokeSupabaseFunction('exam-admin', {
+                    action: 'reset-section-pins',
+                    grade,
+                    section,
+                    studentIds,
+                });
+                const pins = result.temporaryPins || [];
+                if (result.resetCount !== activeStudentCount || pins.length !== activeStudentCount) {
+                    throw new Error('The reset response did not contain the expected number of temporary PINs.');
+                }
+
+                downloadTemporaryPins(
+                    pins.map((entry) => ({ ...entry, grade, section })),
+                    `grade${grade}-${section}-section-reset-temporary-pins.csv`
+                );
+                pinStatus.textContent = `Reset PINs for ${result.resetCount} active students. Existing sessions were revoked; each student must change their temporary PIN before starting an exam. Keep the downloaded file private and deliver each PIN privately.`;
+                pinStatus.style.color = '#18794e';
+            } catch (error) {
+                console.error('Section PIN reset failed:', error);
+                pinStatus.textContent = error.message === 'Administrator request could not be completed'
+                    ? 'Section PIN reset failed. No temporary PIN file was returned. Check the exam-admin logs and database state before retrying.'
+                    : error.message || 'Could not reset PINs for this section.';
+                pinStatus.style.color = '#e74c3c';
+            } finally {
+                pinActionControls.forEach((control) => { control.disabled = false; });
             }
         });
 

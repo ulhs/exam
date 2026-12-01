@@ -30,6 +30,8 @@ supabase/.temp/
 node_modules/
 _site/
 *.sql
+!supabase/migrations/*.sql
+!supabase/seed.sql
 
 # Temporary and editor-generated files
 *.log

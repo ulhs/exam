@@ -252,6 +252,88 @@ Deno.serve(async (request) => {
       return jsonResponse({ ...reset, requestResolved: true });
     }
 
+    if (body.action === "preview-section-pin-reset") {
+      if (typeof body.grade !== "string" || !examGrades.has(body.grade) ||
+          typeof body.section !== "string" || !isValidExamSection(body.grade, body.section) ||
+          body.section === "general") {
+        return jsonResponse({ error: "Choose a valid grade and named section" }, 400);
+      }
+
+      const activeStudents = await getStudentRoster(adminClient, body.grade, body.section, true);
+      if (activeStudents.length === 0) {
+        return jsonResponse({ error: "The selected section has no active students" }, 404);
+      }
+      return jsonResponse({
+        activeStudentCount: activeStudents.length,
+        studentIds: activeStudents.map((student) => student.student_id_number),
+      });
+    }
+
+    if (body.action === "reset-section-pins") {
+      if (typeof body.grade !== "string" || !examGrades.has(body.grade) ||
+          typeof body.section !== "string" || !isValidExamSection(body.grade, body.section) ||
+          body.section === "general" || !Array.isArray(body.studentIds) ||
+          body.studentIds.length < 1 || body.studentIds.length > 5000 ||
+          !body.studentIds.every((studentId) =>
+            typeof studentId === "string" && studentId.trim() === studentId && studentId.length > 0
+          )) {
+        return jsonResponse({ error: "Choose a valid grade, named section, and roster preview" }, 400);
+      }
+
+      const activeStudents = await getStudentRoster(adminClient, body.grade, body.section, true);
+      const previewIds = new Set(body.studentIds as string[]);
+      const currentIds = new Set(activeStudents.map((student) => student.student_id_number));
+      if (activeStudents.length === 0 || previewIds.size !== body.studentIds.length ||
+          previewIds.size !== currentIds.size ||
+          [...previewIds].some((studentId) => !currentIds.has(studentId))) {
+        return jsonResponse({
+          error: "The active roster changed after preview. Refresh the section count and confirm the reset again.",
+        }, 409);
+      }
+
+      const prepared = await mapInBatches(activeStudents, 8, async (student) => {
+        let temporaryPin = generateTemporaryPin();
+        while (temporaryPin === student.student_id_number) temporaryPin = generateTemporaryPin();
+        return {
+          student_id_number: student.student_id_number,
+          displayName: student.full_name,
+          temporaryPin,
+          pinHash: await hashStudentPin(temporaryPin),
+        };
+      });
+
+      const { data: resetCount, error: resetError } = await adminClient.rpc("reset_section_student_pins", {
+        p_grade: body.grade,
+        p_section: body.section,
+        p_credentials: prepared.map(({ student_id_number, pinHash }) => ({
+          student_id_number,
+          pin_hash: pinHash,
+        })),
+        p_admin_user_id: user.id,
+      });
+      if (resetError) {
+        if (resetError.code === "P0001" && /active roster changed/.test(resetError.message)) {
+          return jsonResponse({
+            error: "The active roster changed during reset. No PINs were changed; refresh and try again.",
+          }, 409);
+        }
+        throw resetError;
+      }
+      if (resetCount !== activeStudents.length) {
+        throw new Error("Section PIN reset returned an unexpected student count");
+      }
+
+      return jsonResponse({
+        resetCount,
+        temporaryPins: prepared.map(({ student_id_number, displayName, temporaryPin }) => ({
+          student_id_number,
+          studentId: student_id_number,
+          displayName,
+          temporaryPin,
+        })),
+      });
+    }
+
     if (body.action === "initialize-section-pins") {
       if (typeof body.grade !== "string" || !examGrades.has(body.grade) ||
           typeof body.section !== "string" || !isValidExamSection(body.grade, body.section)) {
@@ -282,32 +364,27 @@ Deno.serve(async (request) => {
         };
       });
 
+      let initializedIds = new Set<string>();
       if (created.length > 0) {
-        const { error } = await adminClient.from("student_credentials").insert(created.map((entry) => ({
-          student_id_number: entry.student_id_number,
-          grade: entry.grade,
-          section: entry.section,
-          pin_hash: entry.pin_hash,
-          must_change_pin: true,
-        })));
-        if (error) {
-          if (error.code === "23505") return jsonResponse({ error: "Some PINs were initialized by another admin. Refresh and retry." }, 409);
-          throw error;
-        }
-        const { error: auditError } = await adminClient.from("student_pin_audit").insert(created.map((entry) => ({
-          student_id_number: entry.student_id_number,
-          grade: entry.grade,
-          section: entry.section,
-          action: "initialize",
-          admin_user_id: user.id,
-        })));
-        if (auditError) console.error("Could not audit student PIN initialization", auditError);
+        const { data: initializedStudentIds, error } = await adminClient.rpc("initialize_section_student_pins", {
+          p_grade: body.grade,
+          p_section: body.section,
+          p_credentials: created.map(({ student_id_number, pin_hash }) => ({
+            student_id_number,
+            pin_hash,
+          })),
+          p_admin_user_id: user.id,
+        });
+        if (error) throw error;
+        initializedIds = new Set(initializedStudentIds ?? []);
       }
 
+      const initialized = created.filter((entry) => initializedIds.has(entry.student_id_number));
+
       return jsonResponse({
-        initialized: created.length,
-        alreadyInitialized: existingIds.size,
-        temporaryPins: created.map(({ student_id_number, displayName, temporaryPin }) => ({
+        initialized: initialized.length,
+        alreadyInitialized: activeStudents.length - initialized.length,
+        temporaryPins: initialized.map(({ student_id_number, displayName, temporaryPin }) => ({
           student_id_number,
           studentId: student_id_number,
           displayName,
@@ -420,7 +497,7 @@ Deno.serve(async (request) => {
       : undefined;
     console.error("exam-admin failed", { action, errorCode, error });
     if ((action === "initialize-section-pins" || action === "reset-student-pin" ||
-        action === "resolve-pin-reset-request") &&
+        action === "reset-section-pins" || action === "resolve-pin-reset-request") &&
         error instanceof Error && error.message === "Student PIN pepper is not configured") {
       return jsonResponse({
         error: "PIN security is not configured. Set the server-only STUDENT_PIN_PEPPER secret to a value of at least 32 characters, then retry.",
@@ -429,6 +506,11 @@ Deno.serve(async (request) => {
     if (action === "initialize-section-pins") {
       return jsonResponse({
         error: "PIN initialization failed. No temporary PIN file was created. Check the exam-admin Edge Function logs and verify STUDENT_PIN_PEPPER and the current database schema before retrying.",
+      }, 500);
+    }
+    if (action === "reset-section-pins") {
+      return jsonResponse({
+        error: "Section PIN reset failed. No temporary PIN file was returned. Check the exam-admin logs and database state before retrying.",
       }, 500);
     }
     return jsonResponse({ error: "Administrator request could not be completed" }, 500);

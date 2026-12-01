@@ -1,6 +1,13 @@
 /* Supabase browser client. Keep only publishable/anon credentials in this file. */
-const SUPABASE_URL = "https://bwcqqpuvpwqxlkvzimtp.supabase.co";
-const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_JarbVJC7droQflqt-UmOyw_r7Cx0FqC";
+const isLocalHost = ["localhost", "127.0.0.1"].includes(window.location.hostname);
+const SUPABASE_URL = isLocalHost
+    ? "http://127.0.0.1:54321"
+    : "https://bwcqqpuvpwqxlkvzimtp.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = isLocalHost
+    ? (window.SUPABASE_LOCAL_PUBLISHABLE_KEY ||
+        localStorage.getItem("supabase_local_publishable_key") ||
+        "sb_publishable_ACJWlzQHlZjBrEguHvfOxg_3BJgxAaH")
+    : "sb_publishable_JarbVJC7droQflqt-UmOyw_r7Cx0FqC";
 
 const supabaseClient = window.supabase.createClient(
     SUPABASE_URL,

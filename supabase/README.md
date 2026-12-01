@@ -1,5 +1,45 @@
 # Supabase deployment
 
+## Local Docker setup
+
+The repository includes an ordered local migration at `supabase/migrations/` and disposable seed data at `supabase/seed.sql`.
+
+Start the database, Auth, Storage, and Studio services. The optional Vector/Logflare log collector is excluded because its Docker-log source currently cannot reach the Docker API in this environment:
+
+```powershell
+supabase start --exclude edge-runtime,logflare,vector
+```
+
+In a separate terminal, serve the Edge Functions with the local-only pepper:
+
+```powershell
+supabase functions serve --no-verify-jwt --env-file supabase/.env.local
+```
+
+Start the static frontend in another terminal:
+
+```powershell
+python -m http.server 8000
+```
+
+Open `http://localhost:8000` for the frontend and `http://127.0.0.1:54323` for Supabase Studio. The browser client automatically uses `http://127.0.0.1:54321` on localhost. `supabase/.env.local` is ignored by Git and must contain only disposable local secrets.
+
+Reset the local database and rerun migrations/seed data:
+
+```powershell
+supabase db reset
+```
+
+Stop the Docker stack:
+
+```powershell
+supabase stop
+```
+
+The seed creates local roster rows for grades 7-12. It does not create Supabase Auth accounts or PIN credentials. Create disposable admin/teacher accounts in Studio or through the local Auth API, then add exact `admin_users` or `teacher_assignments` rows. Initialize student PINs through the local `exam-admin` function.
+
+The initial migration is a local replay baseline copied from the consolidated `schema.sql`; it is not evidence that the same migration is deployed remotely or recorded in a hosted migration ledger. Do not push this baseline to a hosted project without first verifying its schema and migration history.
+
 The GitHub Pages site must contain only the publishable Supabase key. Never put a `service_role` key in this repository.
 
 ## Required setup
@@ -36,7 +76,7 @@ Roll out in this order:
 3. Deploy `student-auth`, `exam-admin`, `self-check`, `start-exam`, `teacher-workspace`, and `submit-exam`.
 4. Publish the updated admin dashboard so the CSV import controls are available.
 5. In **Admin Dashboard > Students > Student Roster**, choose the complete CSV, validate and review its preview, then explicitly import it. Missing IDs are marked inactive—not deleted. The operation updates roster profiles atomically and does not change PIN credentials or exam results.
-6. Use **Student PIN access** to initialize temporary PINs for active students who do not yet have credentials. Deliver downloaded PINs privately.
+6. Use **Student PIN access** to initialize temporary PINs for active students who do not yet have credentials. If a section-wide reset is needed, review the active student count and confirm **Reset All PINs in Section**; this resets every active student in that named section, including students who did not previously have credentials. Deliver downloaded PINs privately.
 7. Upload and verify a question file and matching answer key for every grade/subject/section/term intended for release. Smoke-test student sign-in, PIN changes, teacher roster views, both assessment modes, results, and leaderboards.
 8. Keep old roster JSON objects as private backups during verification. Updated application code does not read them. Remove them only after the database-backed roster is confirmed in production.
 
@@ -87,7 +127,9 @@ When upgrading an existing deployment, run the current `schema.sql` before deplo
 
 Students enter their active database roster `student_id_number` and an 8-digit PIN. The browser creates an anonymous Supabase session, then `student-auth` verifies the PIN server-side and binds that session to the student's grade and section. During the compatibility rollout, functions still accept the legacy `studentId` request field name. `start-exam` and `self-check` reject unverified sessions and students not currently active in the database roster. A first-use or reset PIN must be changed before an exam can start. PIN hashes use salted PBKDF2-SHA256 and the server-only `STUDENT_PIN_PEPPER`; never put the pepper or a plaintext PIN in the frontend, CSV, or repository. Keep the pepper stable and backed up securely because rotating it makes existing PIN hashes unusable.
 
-Apply `schema.sql`, set `STUDENT_PIN_PEPPER` as a Supabase Function secret, deploy the updated functions, import the full roster CSV, then use **Admin Dashboard > Students > Student PIN access** to initialize each section. Initialization creates PINs only for active roster entries without credentials; it does not reset existing PINs. PIN reset writes the new credential, revokes student-session bindings, clears failed attempts, records the audit entry, and resolves a teacher request in one database transaction. The downloaded CSV contains temporary PINs and must be delivered privately. Admin resets require the student to change the temporary PIN before starting an exam. PINs are not retrievable later; reset a lost PIN. Five failed attempts lock that student and section for 15 minutes.
+Apply `schema.sql` (or the required migration), set `STUDENT_PIN_PEPPER` as a Supabase Function secret, deploy the updated `exam-admin` function, import the full roster CSV, then use **Admin Dashboard > Students > Student PIN access** to initialize each section. Initialization creates PINs only for active roster entries without credentials; it does not reset existing PINs. An individual reset replaces one student's credential. **Reset All PINs in Section** first previews the active roster count and requires confirmation; the server rejects a stale roster preview. It resets all active students in the selected named grade/section, including students without previous credentials. Credential updates, session revocation, lockout clearing, per-student audit entries, and pending reset-request resolution are atomic. A database error rolls back the full reset. If the function request fails after the database may have committed, check the `exam-admin` logs and current credential/audit state before distributing PINs; reset the section again to issue a fresh matching CSV if the outcome is uncertain. The downloaded CSV contains temporary PINs and must be delivered privately. Admin resets require the student to change the temporary PIN before starting an exam. PINs are not retrievable later; reset a lost PIN. Five failed attempts lock that student and section for 15 minutes.
+
+The section-wide reset and coordinated PIN-initialization RPCs require `supabase/migrations/20261201000805_reset_section_student_pins.sql` before deploying the updated `exam-admin` function. For a hosted project, verify the target and migration history before applying it; do not assume the local baseline can be pushed safely.
 
 If section PIN initialization returns `Administrator request could not be completed`, no temporary PIN file was returned. Check **Edge Functions > exam-admin > Logs** for the underlying error; confirm the `STUDENT_PIN_PEPPER` secret is configured with at least 32 characters and that the current `schema.sql` has been applied. After correcting the cause, retry initialization; it creates PINs only for active students who still lack credentials. Do not reset existing credentials just to troubleshoot initialization.
 
