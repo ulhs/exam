@@ -4,6 +4,7 @@ import { examGrades, examStoragePrefix, isValidExamSection, legacyExamPaths } fr
 import { getVerifiedStudent } from "../_shared/verified-student.ts";
 import { readStudentIdNumber, resolveStudentIdNumber } from "../_shared/student-id-number.ts";
 import { getActiveRosterStudent } from "../_shared/student-roster.ts";
+import { parseSelfCheckContent, SelfCheckContentError } from "../_shared/self-check-content.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const serviceRoleKey = Deno.env.get("EXAM_SERVICE_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
@@ -18,9 +19,34 @@ async function readJson(bucket: string, path: string, legacyPaths: string[] = []
     data = fallback.data;
     error = fallback.error;
   }
-  if (error) throw error;
-  if (!data) throw new Error("Storage response did not include file content");
-  return JSON.parse(await data.text());
+  if (error) {
+    const status = "status" in error ? error.status : undefined;
+    const statusCode = "statusCode" in error ? error.statusCode : undefined;
+    if (status === 404 || statusCode === "404") {
+      throw new SelfCheckContentError("missing");
+    }
+    throw error;
+  }
+  if (!data) throw new SelfCheckContentError("missing");
+  const text = await data.text();
+  try {
+    return JSON.parse(text);
+  } catch {
+    throw new SelfCheckContentError("invalid-json");
+  }
+}
+
+function getErrorMetadata(error: unknown) {
+  if (typeof error !== "object" || error === null) return {};
+  const metadata: { code?: string; status?: number | string } = {};
+  if ("code" in error && typeof error.code === "string") metadata.code = error.code;
+  if ("status" in error && (typeof error.status === "number" || typeof error.status === "string")) {
+    metadata.status = error.status;
+  } else if ("statusCode" in error &&
+      (typeof error.statusCode === "number" || typeof error.statusCode === "string")) {
+    metadata.status = error.statusCode;
+  }
+  return metadata;
 }
 
 Deno.serve(async (request) => {
@@ -35,18 +61,32 @@ Deno.serve(async (request) => {
   const { data: { user }, error: userError } = await userClient.auth.getUser();
   if (userError || !user) return jsonResponse({ error: "Unauthorized" }, 401);
 
-    const body = await request.json();
-    const { grade, subjectCode, section: requestedSection, term: requestedTerm } = body;
-    const requestedStudentId = readStudentIdNumber(body);
-    const section = requestedSection === undefined ? "general" : requestedSection;
+  let body: unknown;
+  try {
+    body = await request.json();
+  } catch {
+    return jsonResponse({ error: "Invalid self-check request" }, 400);
+  }
+  const { grade, subjectCode, section: requestedSection, term: requestedTerm } =
+    typeof body === "object" && body !== null && !Array.isArray(body)
+      ? body as Record<string, unknown>
+      : {};
+  const requestedStudentId = readStudentIdNumber(body);
+  const section = requestedSection === undefined ? "general" : requestedSection;
   const term = requestedTerm === undefined ? 1 : requestedTerm;
-      if (typeof grade !== "string" || !examGrades.has(grade) || typeof subjectCode !== "string" ||
-        typeof section !== "string" ||
-      !isValidExamSection(grade, section) ||
-      !Number.isInteger(term) || ![1, 2, 3].includes(term) || !requestedStudentId) {
+  if (
+    typeof grade !== "string" || !examGrades.has(grade) ||
+    typeof subjectCode !== "string" ||
+    typeof section !== "string" ||
+    !isValidExamSection(grade, section) ||
+    typeof term !== "number" || !Number.isInteger(term) ||
+    ![1, 2, 3].includes(term) ||
+    !requestedStudentId
+  ) {
     return jsonResponse({ error: "Invalid self-check request" }, 400);
   }
 
+  let stage = "student-id-resolution";
   try {
     const studentIdNumber = await resolveStudentIdNumber(
       adminClient,
@@ -54,18 +94,21 @@ Deno.serve(async (request) => {
       grade,
       section,
     );
+    stage = "subject-lookup";
     const { data: subject, error: subjectError } = await adminClient.from("exam_subjects")
       .select("subject_code").eq("grade", grade).eq("subject_code", subjectCode)
       .eq("is_active", true).maybeSingle();
     if (subjectError) throw subjectError;
     if (!subject) return jsonResponse({ error: "Subject is not available for this grade" }, 400);
 
+    stage = "student-session-verification";
     const verifiedStudent = await getVerifiedStudent(adminClient, user.id, grade, section);
     if (!verifiedStudent || verifiedStudent.studentIdNumber !== studentIdNumber) {
       return jsonResponse({ error: "Student ID Number or PIN could not be verified" }, 403);
     }
 
     const storageGrade = examStoragePrefix(grade, subjectCode, section);
+    stage = "active-roster-lookup";
     const student = await getActiveRosterStudent(
       adminClient,
       verifiedStudent.studentIdNumber,
@@ -74,7 +117,7 @@ Deno.serve(async (request) => {
     );
     if (!student) return jsonResponse({ error: "Student ID Number or PIN could not be verified" }, 403);
 
-    const [questions, answerKey] = await Promise.all([
+    const [questionsResult, answerKeyResult] = await Promise.allSettled([
       readJson(
         "exam-content-private",
         `${storageGrade}/term${term}/questions.json`,
@@ -86,10 +129,18 @@ Deno.serve(async (request) => {
         legacyExamPaths(grade, subjectCode, section, term, "answer-key.json"),
       ),
     ]);
-    if (!Array.isArray(questions) || questions.length === 0 || !answerKey || typeof answerKey !== "object") {
-      return jsonResponse({ error: "Self-check is unavailable" }, 503);
+    if (questionsResult.status === "rejected") {
+      stage = "questions-download";
+      throw questionsResult.reason;
     }
+    if (answerKeyResult.status === "rejected") {
+      stage = "answer-key-download";
+      throw answerKeyResult.reason;
+    }
+    stage = "exam-content-validation";
+    const content = parseSelfCheckContent(questionsResult.value, answerKeyResult.value);
 
+    stage = "exam-session-insert";
     const { data: session, error: sessionError } = await adminClient
       .from("exam_sessions")
       .insert({
@@ -109,16 +160,26 @@ Deno.serve(async (request) => {
     return jsonResponse({
       sessionId: session.id,
       displayName: student.full_name,
-      questions: questions.map((question: { id: string; question: string; options: string[] }) => ({
+      questions: content.questions.map((question) => ({
         id: question.id,
         q: question.question,
         a: question.options,
         correct: null,
-        correctIdx: answerKey[question.id],
+        correctIdx: content.answerKey[question.id],
       })),
     });
   } catch (error) {
-    console.error("self-check failed", error);
-    return jsonResponse({ error: "Self-check could not be started" }, 500);
+    const requestId = crypto.randomUUID();
+    console.error("self-check failed", {
+      requestId,
+      stage,
+      contentFailure: error instanceof SelfCheckContentError ? error.failure : undefined,
+      errorName: error instanceof Error ? error.name : "UnknownError",
+      ...getErrorMetadata(error),
+    });
+    if (error instanceof SelfCheckContentError) {
+      return jsonResponse({ error: "Self-check is unavailable", requestId }, 503);
+    }
+    return jsonResponse({ error: "Self-check could not be started", requestId }, 500);
   }
 });
