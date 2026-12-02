@@ -9,6 +9,10 @@ import {
   readStudentIdNumber,
   resolveStudentIdNumber,
 } from "../_shared/student-id-number.ts";
+import {
+  buildItemAnalysis,
+  parseItemAnalysisThresholds,
+} from "../_shared/item-analysis-report.ts";
 import { getStudentRoster } from "../_shared/student-roster.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
@@ -353,7 +357,8 @@ Deno.serve(async (request) => {
     }
 
     if (
-      body.action === "results" || body.action === "roster" ||
+      body.action === "results" || body.action === "item-analysis" ||
+      body.action === "roster" ||
       body.action === "history" ||
       body.action === "request-pin-reset" || body.action === "rollback"
     ) {
@@ -379,6 +384,28 @@ Deno.serve(async (request) => {
         return jsonResponse({
           error: "You are not assigned to this class and term",
         }, 403);
+      }
+
+      if (body.action === "item-analysis") {
+        if (!["official", "self-check"].includes(String(body.mode))) {
+          return jsonResponse({
+            error: "Choose Official or Self-Check mode",
+          }, 400);
+        }
+        const parsedThresholds = parseItemAnalysisThresholds(body);
+        if ("error" in parsedThresholds) {
+          return jsonResponse({ error: parsedThresholds.error }, 400);
+        }
+        const report = await buildItemAnalysis(
+          adminClient,
+          assignmentGrade,
+          assignmentSubject,
+          assignmentSection,
+          assignmentTerm,
+          String(body.mode),
+          parsedThresholds.thresholds,
+        );
+        return jsonResponse(report);
       }
 
       if (body.action === "results") {
@@ -695,6 +722,16 @@ Deno.serve(async (request) => {
     return jsonResponse({ ok: true });
   } catch (error) {
     console.error("teacher-workspace failed", error);
-    return jsonResponse({ error: "Upload could not be completed" }, 500);
+    if (
+      body.action === "item-analysis" && error instanceof Error &&
+      error.message.startsWith("Too many ")
+    ) {
+      return jsonResponse({ error: error.message }, 413);
+    }
+    return jsonResponse({
+      error: body.action === "item-analysis"
+        ? "Item analysis could not be calculated"
+        : "Upload could not be completed",
+    }, 500);
   }
 });

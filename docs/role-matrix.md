@@ -63,6 +63,7 @@ The teacher workspace may:
 - View its assigned class roster.
 - View assigned-class results.
 - Export assigned-class results.
+- View and export aggregate item-analysis reports for the exact assigned grade/subject/section/term, with Official and Self-Check analyzed separately.
 - Preview and upload questions and answer keys.
 - View upload history.
 - Roll back a prior upload only within assignment scope and when no blocking recent session exists.
@@ -73,6 +74,7 @@ The teacher workspace may not:
 - Replace the shared roster.
 - Directly reset a PIN.
 - Upload or view an exam outside assigned scope.
+- Read learner-linked item-response rows or analyze another assignment.
 - View or modify other terms or sections.
 - Use a hidden frontend control as an authorization mechanism.
 

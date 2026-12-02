@@ -4,6 +4,7 @@ import {
   analyzeItems,
   type ItemAnalysisThresholds,
 } from "./item-analysis.ts";
+import { parseItemAnalysisThresholds } from "./item-analysis-report.ts";
 
 const thresholds: ItemAnalysisThresholds = {
   difficultyMin: 30,
@@ -80,4 +81,23 @@ Deno.test("returns empty metrics for cohorts without logged item responses", () 
     items: [],
     competencies: [],
   });
+});
+
+Deno.test("shares threshold defaults and rejects an invalid difficulty range", () => {
+  assertEquals(parseItemAnalysisThresholds({}), {
+    thresholds: {
+      difficultyMin: 30,
+      difficultyMax: 80,
+      discriminationMin: 0.2,
+      competencyMpsMin: 75,
+      groupSizeMin: 5,
+    },
+  });
+  assertEquals(
+    parseItemAnalysisThresholds({
+      difficultyMin: 85,
+      difficultyMax: 80,
+    }),
+    { error: "Provide valid item-analysis thresholds" },
+  );
 });

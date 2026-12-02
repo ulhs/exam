@@ -88,6 +88,8 @@ For an existing hosted project, first verify its target and migration history. A
 
 New submissions store private, version-bound item snapshots. Existing result rows remain valid and can contribute to exam-level MPS, but cannot supply historical item difficulty, discrimination, or competency results. The admin report shows item-log coverage and excludes missing/incomplete item logs from item metrics.
 
+The teacher workspace provides the same aggregate metrics only for the selected exact teacher assignment (grade, subject, section, and term). Teachers select Official or Self-Check separately; they cannot read learner-linked item-response rows. This uses the existing item-response schema, so enabling it requires deploying `teacher-workspace` and publishing the teacher workspace page, not another database migration.
+
 The report uses configurable per-report starting values (30–80% item difficulty, D minimum 0.20, competency MPS threshold 75%, upper/lower groups targeting 27%, minimum group size 5). These are editable report settings, not DepEd-mandated thresholds. Boundary ties are included; discrimination is unavailable if tied groups overlap or either group is below the minimum. Each submitted attempt counts separately. Competency summaries require consistently tagged question objects; untagged items remain available for item-level analysis. CSV/Excel exports contain filtered aggregates and item metadata, not learner-linked answer rows.
 
 ## Student roster CSV

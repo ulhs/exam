@@ -272,7 +272,7 @@ RLS is enabled for the portal tables.
 - Anonymous and authenticated users can read active exam subjects and singleton quiz settings.
 - Anonymous users cannot directly read rosters, credentials, sessions, results, or private PIN tables.
 - RLS policies restrict students to their own session/result rows and administrators to all rows.
-- `exam_result_items` has no browser-role grants or read policies; administrators receive only scoped aggregate item-analysis reports through the admin-authorized `exam-admin` Edge Function.
+- `exam_result_items` has no browser-role grants or read policies; administrators receive scoped aggregate reports through the admin-authorized `exam-admin` Edge Function, and teachers receive them only for an exact assigned grade/subject/section/term through `teacher-workspace`.
 - Administrators read all sessions/results and manage subjects, quiz settings, and assignments.
 - Teacher assignments can be read by their own user.
 - Sensitive tables have direct grants revoked from browser roles and granted to `service_role`.
@@ -311,7 +311,7 @@ Teacher upload history stores prior private objects under `_history/` paths. Sto
 - `self-check`: verifies the student and loads questions/answer indexes for practice; stores the attempt as `self-check`.
 - `submit-exam`: validates the session and answers, loads private content, calculates the score server-side, fingerprints the exact exam version, and calls the atomic result/item RPC.
 - `exam-admin`: administrators manage subjects, assignments, rosters, PINs, reset requests, and reports, including item analysis aggregated server-side by term, grade, subject, section, mode, and content version.
-- `teacher-workspace`: exact-assignment roster views, results, uploads, history, and rollbacks.
+- `teacher-workspace`: exact-assignment roster views, results, aggregate item analysis, uploads, history, and rollbacks. Item-analysis responses omit learner-linked rows and keep Official and Self-Check modes separate.
 
 The browser never calculates official grades from private answer keys.
 
