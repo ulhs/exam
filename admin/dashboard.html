@@ -272,6 +272,51 @@
             border: 1px solid #e0e6e9;
             border-radius: 6px;
         }
+        .analysis-filters {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+            gap: 12px;
+            margin-bottom: 16px;
+        }
+        .analysis-card {
+            margin-bottom: 16px;
+            padding: 16px;
+            border: 1px solid #dfe5eb;
+            border-radius: 10px;
+            background: #f9fbfc;
+        }
+        .analysis-card h3,
+        .analysis-card p {
+            margin-top: 0;
+        }
+        .analysis-table-container {
+            max-height: 58vh;
+            overflow: auto;
+            border: 1px solid #e0e6e9;
+            border-radius: 6px;
+            background: white;
+        }
+        .analysis-table-container table {
+            min-width: 1050px;
+        }
+        .analysis-action {
+            display: inline-block;
+            padding: 3px 8px;
+            border-radius: 12px;
+            background: #e6f2ef;
+            color: #126455;
+            font-weight: 600;
+            text-transform: capitalize;
+        }
+        .analysis-action.revise,
+        .analysis-action.review {
+            background: #fff1d6;
+            color: #76520c;
+        }
+        .analysis-note {
+            color: #53616a;
+            font-size: 0.88rem;
+        }
         table {
             width: 100%;
             border-collapse: collapse;
@@ -434,6 +479,7 @@
             <button id="tab-overview" class="dashboard-tab" type="button" role="tab" aria-selected="true" aria-controls="panel-overview" data-panel="panel-overview">Overview</button>
             <button id="tab-subjects" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-subjects" data-panel="panel-subjects">Subjects</button>
             <button id="tab-results" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-results" data-panel="panel-results">Results</button>
+            <button id="tab-item-analysis" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-item-analysis" data-panel="panel-item-analysis">Item Analysis</button>
             <button id="tab-students" class="dashboard-tab" type="button" role="tab" aria-selected="false" aria-controls="panel-students" data-panel="panel-students">Students</button>
         </nav>
 
@@ -637,6 +683,77 @@
                 </div>
             </section>
 
+            <section id="panel-item-analysis" class="dashboard-panel" role="tabpanel" aria-labelledby="tab-item-analysis" hidden>
+                <section class="analysis-card">
+                    <h2>Classroom Item Analysis</h2>
+                    <p class="analysis-note">Official and Self-Check attempts are analyzed separately; each submitted attempt counts separately. The editable thresholds below apply to this report only and are not DepEd-mandated cutoffs. Legacy results without saved item responses contribute to overall MPS only.</p>
+                    <div class="analysis-filters">
+                        <div class="form-group">
+                            <label for="analysis-term">Term</label>
+                            <select id="analysis-term">
+                                <option value="1">Term 1</option>
+                                <option value="2">Term 2</option>
+                                <option value="3">Term 3</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="analysis-grade">Grade</label>
+                            <select id="analysis-grade">
+                                <option value="7">Grade 7</option>
+                                <option value="8">Grade 8</option>
+                                <option value="9">Grade 9</option>
+                                <option value="10">Grade 10</option>
+                                <option value="11">Grade 11</option>
+                                <option value="12">Grade 12</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="analysis-subject">Subject</label>
+                            <select id="analysis-subject"></select>
+                        </div>
+                        <div class="form-group">
+                            <label for="analysis-section">Section</label>
+                            <select id="analysis-section"></select>
+                        </div>
+                        <div class="form-group">
+                            <label for="analysis-mode">Assessment mode</label>
+                            <select id="analysis-mode">
+                                <option value="official">Official</option>
+                                <option value="self-check">Self-Check</option>
+                            </select>
+                        </div>
+                        <div class="form-group">
+                            <label for="analysis-difficulty-min">Minimum difficulty (%)</label>
+                            <input id="analysis-difficulty-min" type="number" min="0" max="100" step="1" value="30">
+                        </div>
+                        <div class="form-group">
+                            <label for="analysis-difficulty-max">Maximum difficulty (%)</label>
+                            <input id="analysis-difficulty-max" type="number" min="0" max="100" step="1" value="80">
+                        </div>
+                        <div class="form-group">
+                            <label for="analysis-discrimination-min">Minimum discrimination (D)</label>
+                            <input id="analysis-discrimination-min" type="number" min="0" max="1" step="0.05" value="0.2">
+                        </div>
+                        <div class="form-group">
+                            <label for="analysis-mps-min">Least-learned MPS threshold (%)</label>
+                            <input id="analysis-mps-min" type="number" min="0" max="100" step="1" value="75">
+                        </div>
+                        <div class="form-group">
+                            <label for="analysis-group-size">Minimum upper/lower group size</label>
+                            <input id="analysis-group-size" type="number" min="1" max="50" step="1" value="5">
+                        </div>
+                    </div>
+                    <div class="subject-actions">
+                        <button id="run-item-analysis-btn" class="btn g8" type="button">Run Item Analysis</button>
+                        <button id="export-item-analysis-csv-btn" class="btn g10" type="button" disabled>Export CSV</button>
+                        <button id="export-item-analysis-xlsx-btn" class="btn g10" type="button" disabled>Export Excel</button>
+                    </div>
+                    <p id="item-analysis-status" class="status-message" role="status" aria-live="polite"></p>
+                    <div id="item-analysis-summary" class="stats-grid" aria-live="polite"></div>
+                    <div id="item-analysis-reports"></div>
+                </section>
+            </section>
+
             <section id="panel-students" class="dashboard-panel" role="tabpanel" aria-labelledby="tab-students" hidden>
                 <section class="section student-form">
                     <h2>Student Roster</h2>
@@ -743,7 +860,24 @@
         const manageGradeLevelSelect = document.getElementById('manage-grade-level');
         const manageSectionLevelSelect = document.getElementById('manage-section-level');
         const manageTermLevelSelect = document.getElementById('manage-term-level');
+        const analysisTermSelect = document.getElementById('analysis-term');
+        const analysisGradeSelect = document.getElementById('analysis-grade');
+        const analysisSubjectSelect = document.getElementById('analysis-subject');
+        const analysisSectionSelect = document.getElementById('analysis-section');
+        const analysisModeSelect = document.getElementById('analysis-mode');
+        const analysisDifficultyMinInput = document.getElementById('analysis-difficulty-min');
+        const analysisDifficultyMaxInput = document.getElementById('analysis-difficulty-max');
+        const analysisDiscriminationMinInput = document.getElementById('analysis-discrimination-min');
+        const analysisMpsMinInput = document.getElementById('analysis-mps-min');
+        const analysisGroupSizeInput = document.getElementById('analysis-group-size');
+        const runItemAnalysisBtn = document.getElementById('run-item-analysis-btn');
+        const exportItemAnalysisCsvBtn = document.getElementById('export-item-analysis-csv-btn');
+        const exportItemAnalysisXlsxBtn = document.getElementById('export-item-analysis-xlsx-btn');
+        const itemAnalysisStatus = document.getElementById('item-analysis-status');
+        const itemAnalysisSummary = document.getElementById('item-analysis-summary');
+        const itemAnalysisReports = document.getElementById('item-analysis-reports');
         const dashboardTabs = Array.from(document.querySelectorAll('.dashboard-tab'));
+        let latestItemAnalysis = null;
         const sectionsByGrade = {
             '7': { salazar: 'Salazar', balunto: 'Balunto' },
             '8': { cuachon: 'Cuachon', diama: 'Diama' },
@@ -778,9 +912,438 @@
             return sectionsByGrade[grade]?.[section] || section;
         }
 
+        function populateAnalysisSection(grade) {
+            const previous = analysisSectionSelect.value;
+            analysisSectionSelect.replaceChildren();
+            const options = [['all', 'All Sections']];
+            if (['7', '8', '9', '10'].includes(grade)) {
+                options.push(['general', 'General / Unsectioned (legacy)']);
+            }
+            options.push(...Object.entries(sectionsByGrade[grade]));
+            options.forEach(([value, label]) => {
+                const option = document.createElement('option');
+                option.value = value;
+                option.textContent = label;
+                analysisSectionSelect.appendChild(option);
+            });
+            analysisSectionSelect.value = options.some(([value]) => value === previous) ? previous : 'all';
+        }
+
+        async function populateAnalysisSubjects() {
+            const requestedGrade = analysisGradeSelect.value;
+            analysisSubjectSelect.replaceChildren();
+            analysisSubjectSelect.disabled = true;
+            invalidateItemAnalysis();
+            try {
+                const response = await invokeSupabaseFunction('exam-admin', {
+                    action: 'item-analysis-subjects',
+                    grade: requestedGrade
+                });
+                if (requestedGrade !== analysisGradeSelect.value) return;
+                const subjects = response.subjects || [];
+                subjects.forEach(subject => {
+                    const option = document.createElement('option');
+                    option.value = subject.subject_code;
+                    option.textContent = `${subject.subject_name} (${subject.subject_code})${subject.is_active ? '' : ' — inactive'}`;
+                    option.dataset.active = String(subject.is_active);
+                    analysisSubjectSelect.appendChild(option);
+                });
+                analysisSubjectSelect.disabled = subjects.length === 0;
+                if (subjects.length === 0) {
+                    itemAnalysisStatus.textContent = 'No subjects are configured for this grade.';
+                    itemAnalysisStatus.style.color = '#e74c3c';
+                    runItemAnalysisBtn.disabled = true;
+                    return;
+                }
+                const preferred = subjects.find(subject => subject.is_active) || subjects[0];
+                analysisSubjectSelect.value = preferred.subject_code;
+                runItemAnalysisBtn.disabled = false;
+                invalidateItemAnalysis();
+            } catch (error) {
+                itemAnalysisStatus.textContent = error.message || 'Could not load subjects for item analysis.';
+                itemAnalysisStatus.style.color = '#e74c3c';
+                runItemAnalysisBtn.disabled = true;
+            }
+        }
+
+        function invalidateItemAnalysis() {
+            latestItemAnalysis = null;
+            exportItemAnalysisCsvBtn.disabled = true;
+            exportItemAnalysisXlsxBtn.disabled = true;
+            itemAnalysisSummary.replaceChildren();
+            itemAnalysisReports.replaceChildren();
+        }
+
+        function createAnalysisCell(value, tagName = 'td') {
+            const cell = document.createElement(tagName);
+            cell.textContent = String(value ?? '');
+            return cell;
+        }
+
+        function createAnalysisTable(headers, rows) {
+            const table = document.createElement('table');
+            const thead = document.createElement('thead');
+            const headerRow = document.createElement('tr');
+            headers.forEach(header => headerRow.appendChild(createAnalysisCell(header, 'th')));
+            thead.appendChild(headerRow);
+            table.appendChild(thead);
+            const tbody = document.createElement('tbody');
+            rows.forEach(values => {
+                const row = document.createElement('tr');
+                values.forEach(value => row.appendChild(createAnalysisCell(value)));
+                tbody.appendChild(row);
+            });
+            table.appendChild(tbody);
+            return table;
+        }
+
+        function addAnalysisSummary(label, value) {
+            const card = document.createElement('div');
+            card.className = 'stat-card';
+            const heading = document.createElement('h3');
+            heading.textContent = value;
+            const caption = document.createElement('p');
+            caption.textContent = label;
+            card.append(heading, caption);
+            itemAnalysisSummary.appendChild(card);
+        }
+
+        function renderItemAnalysis(report) {
+            itemAnalysisSummary.replaceChildren();
+            itemAnalysisReports.replaceChildren();
+            addAnalysisSummary('Submitted attempts', String(report.resultCount));
+            addAnalysisSummary('Overall MPS', report.overallMps === null ? 'N/A' : `${report.overallMps.toFixed(1)}%`);
+            addAnalysisSummary('Item-log coverage', `${report.coveragePercentage.toFixed(1)}%`);
+            addAnalysisSummary('Attempts without item logs', String(report.unloggedResults));
+
+            if (report.unloggedResults > 0) {
+                const note = document.createElement('p');
+                note.className = 'analysis-note';
+                note.textContent = 'Per-item statistics use only complete item logs. Earlier results and incomplete logs are excluded from difficulty and discrimination; their scores may still contribute to overall MPS.';
+                itemAnalysisReports.appendChild(note);
+            }
+            if (report.resultCount === 0) {
+                const note = document.createElement('p');
+                note.className = 'analysis-note';
+                note.textContent = 'No Supabase results match these filters.';
+                itemAnalysisReports.appendChild(note);
+                return;
+            }
+            if (report.versions.length === 0) {
+                const note = document.createElement('p');
+                note.className = 'analysis-note';
+                note.textContent = 'No complete per-item response logs are available for this cohort yet.';
+                itemAnalysisReports.appendChild(note);
+                return;
+            }
+
+            report.versions.forEach(version => {
+                const card = document.createElement('section');
+                card.className = 'analysis-card';
+                const heading = document.createElement('h3');
+                heading.textContent = `Exam version ${version.version.slice(0, 12)} · ${version.attempts} logged attempts · MPS ${version.mps.toFixed(1)}%`;
+                card.appendChild(heading);
+                const method = document.createElement('p');
+                method.className = 'analysis-note';
+                method.textContent = `Difficulty range ${report.thresholds.difficultyMin}–${report.thresholds.difficultyMax}%; D minimum ${report.thresholds.discriminationMin.toFixed(2)}; least-learned MPS below ${report.thresholds.competencyMpsMin}%; upper/lower groups target ${report.upperLowerGroupPercent}% each (cutoff ties included); minimum group size ${report.thresholds.groupSizeMin}.`;
+                card.appendChild(method);
+
+                if (version.competencies.length > 0) {
+                    const competencyHeading = document.createElement('h4');
+                    competencyHeading.textContent = 'Competency summary';
+                    card.appendChild(competencyHeading);
+                    const competencyRows = version.competencies.map(item => [
+                        item.name,
+                        item.itemCount,
+                        item.responseCount,
+                        `${item.mps.toFixed(1)}%`,
+                        item.leastLearned ? 'Least learned' : 'At/above threshold'
+                    ]);
+                    const competencyContainer = document.createElement('div');
+                    competencyContainer.className = 'analysis-table-container';
+                    competencyContainer.appendChild(createAnalysisTable(
+                        ['Competency / topic', 'Items', 'Responses', 'MPS', 'Flag'],
+                        competencyRows
+                    ));
+                    card.appendChild(competencyContainer);
+                } else {
+                    const unmapped = document.createElement('p');
+                    unmapped.className = 'analysis-note';
+                    unmapped.textContent = 'No competency/topic tags are available in this exam version; item-level analysis is still available.';
+                    card.appendChild(unmapped);
+                }
+
+                const itemHeading = document.createElement('h4');
+                itemHeading.textContent = 'Item breakdown';
+                card.appendChild(itemHeading);
+                const itemRows = version.items.map(item => {
+                    const optionCounts = item.options.map((option, index) =>
+                        `${String.fromCharCode(65 + index)}${index === item.correctIndex ? ' (key)' : ''}: ${item.optionCounts[index]}`
+                    ).join(' · ');
+                    return [
+                        item.questionId,
+                        item.competency || 'Not mapped',
+                        item.questionText,
+                        `${item.correctCount}/${item.responseCount} (${item.difficulty.toFixed(1)}%)`,
+                        `${item.upperCorrect}/${item.upperGroupSize}`,
+                        `${item.lowerCorrect}/${item.lowerGroupSize}`,
+                        item.discrimination === null ? `N/A (${item.discriminationStatus})` : item.discrimination.toFixed(2),
+                        `${item.omittedCount} (${item.omitRate.toFixed(1)}%)`,
+                        optionCounts,
+                        item.leastLearned ? 'Least learned' : '',
+                        item.action
+                    ];
+                });
+                const itemContainer = document.createElement('div');
+                itemContainer.className = 'analysis-table-container';
+                itemContainer.appendChild(createAnalysisTable(
+                    ['Item ID', 'Competency/topic', 'Question', 'Correct / difficulty', 'Upper correct', 'Lower correct', 'D', 'Omitted', 'Option counts', 'Flag', 'Action'],
+                    itemRows
+                ));
+                card.appendChild(itemContainer);
+                itemAnalysisReports.appendChild(card);
+            });
+        }
+
+        function itemAnalysisRequestBody() {
+            return {
+                action: 'item-analysis',
+                term: Number(analysisTermSelect.value),
+                grade: analysisGradeSelect.value,
+                subjectCode: analysisSubjectSelect.value,
+                section: analysisSectionSelect.value,
+                assessmentMode: analysisModeSelect.value,
+                difficultyMin: Number(analysisDifficultyMinInput.value),
+                difficultyMax: Number(analysisDifficultyMaxInput.value),
+                discriminationMin: Number(analysisDiscriminationMinInput.value),
+                competencyMpsMin: Number(analysisMpsMinInput.value),
+                groupSizeMin: Number(analysisGroupSizeInput.value)
+            };
+        }
+
+        async function runItemAnalysis() {
+            runItemAnalysisBtn.disabled = true;
+            exportItemAnalysisCsvBtn.disabled = true;
+            exportItemAnalysisXlsxBtn.disabled = true;
+            itemAnalysisStatus.textContent = 'Calculating item analysis...';
+            itemAnalysisStatus.style.color = '#555';
+            itemAnalysisSummary.replaceChildren();
+            itemAnalysisReports.replaceChildren();
+            try {
+                const requestBody = itemAnalysisRequestBody();
+                const response = await invokeSupabaseFunction('exam-admin', requestBody);
+                latestItemAnalysis = { ...response, filters: requestBody };
+                renderItemAnalysis(latestItemAnalysis);
+                exportItemAnalysisCsvBtn.disabled = false;
+                exportItemAnalysisXlsxBtn.disabled = false;
+                itemAnalysisStatus.textContent = 'Analysis complete. Retain/revise suggestions are decision aids; review item content and answer keys before acting.';
+                itemAnalysisStatus.style.color = '#18794e';
+            } catch (error) {
+                latestItemAnalysis = null;
+                itemAnalysisStatus.textContent = error.message || 'Could not calculate item analysis.';
+                itemAnalysisStatus.style.color = '#e74c3c';
+            } finally {
+                runItemAnalysisBtn.disabled = analysisSubjectSelect.disabled;
+            }
+        }
+
+        function analysisOptionDistribution(item) {
+            return item.options.map((option, index) =>
+                `${String.fromCharCode(65 + index)}${index === item.correctIndex ? ' (key)' : ''}: ${item.optionCounts[index]}`
+            ).join(' | ');
+        }
+
+        function itemAnalysisExportRows(report) {
+            const filters = report.filters;
+            const rows = [];
+            const reportSettings = [
+                `Difficulty ${report.thresholds.difficultyMin}-${report.thresholds.difficultyMax}%`,
+                `D minimum ${report.thresholds.discriminationMin}`,
+                `Competency MPS minimum ${report.thresholds.competencyMpsMin}%`,
+                `Upper/lower groups ${report.upperLowerGroupPercent}%`,
+                `Minimum group size ${report.thresholds.groupSizeMin}`
+            ].join('; ');
+            const common = {
+                Grade: filters.grade,
+                Subject: report.subjectName || filters.subjectCode,
+                'Subject code': filters.subjectCode,
+                Section: filters.section,
+                Term: filters.term,
+                Mode: filters.assessmentMode,
+                'Overall result attempts': report.resultCount,
+                'Overall MPS (%)': report.overallMps === null ? '' : report.overallMps.toFixed(2),
+                'Item-log coverage (%)': report.coveragePercentage.toFixed(2),
+                'Attempts without item logs': report.unloggedResults,
+                'Report thresholds': reportSettings
+            };
+            rows.push({
+                'Record type': 'Summary',
+                ...common
+            });
+            report.versions.forEach(version => {
+                version.items.forEach(item => rows.push({
+                    'Record type': 'Item',
+                    ...common,
+                    'Content version': version.version,
+                    'Version attempts': version.attempts,
+                    'Version MPS (%)': version.mps.toFixed(2),
+                    'Item ID': item.questionId,
+                    'Competency/topic': item.competency || 'Not mapped',
+                    Question: item.questionText,
+                    'Correct count': item.correctCount,
+                    'Response count': item.responseCount,
+                    'Difficulty (%)': item.difficulty.toFixed(2),
+                    'Upper correct': item.upperCorrect,
+                    'Upper group size': item.upperGroupSize,
+                    'Lower correct': item.lowerCorrect,
+                    'Lower group size': item.lowerGroupSize,
+                    'Discrimination index': item.discrimination === null ? `N/A (${item.discriminationStatus})` : item.discrimination.toFixed(3),
+                    Omissions: item.omittedCount,
+                    'Omission rate (%)': item.omitRate.toFixed(2),
+                    'Option counts': analysisOptionDistribution(item),
+                    Flag: item.leastLearned ? 'Least learned' : '',
+                    Action: item.action
+                }));
+                version.competencies.forEach(competency => rows.push({
+                    'Record type': 'Competency',
+                    ...common,
+                    'Content version': version.version,
+                    'Version attempts': version.attempts,
+                    'Version MPS (%)': version.mps.toFixed(2),
+                    'Competency/topic': competency.name,
+                    'Items in competency': competency.itemCount,
+                    'Correct count': competency.correctCount,
+                    'Response count': competency.responseCount,
+                    'Competency MPS (%)': competency.mps.toFixed(2),
+                    Flag: competency.leastLearned ? 'Least learned' : 'At/above threshold',
+                    Action: competency.leastLearned ? 'Review teaching plan' : ''
+                }));
+            });
+            return rows;
+        }
+
+        function spreadsheetSafeCsvCell(value) {
+            let text = String(value ?? '');
+            if (/^[=+\-@\t\r]/.test(text)) text = `'${text}`;
+            return `"${text.replace(/"/g, '""')}"`;
+        }
+
+        function itemAnalysisFilePrefix(report) {
+            return `item-analysis-g${report.filters.grade}-${report.filters.subjectCode}-t${report.filters.term}-${report.filters.assessmentMode}`;
+        }
+
+        function downloadItemAnalysisCsv() {
+            if (!latestItemAnalysis) return;
+            const rows = itemAnalysisExportRows(latestItemAnalysis);
+            const headers = [
+                'Record type', 'Grade', 'Subject', 'Subject code', 'Section', 'Term', 'Mode',
+                'Overall result attempts', 'Overall MPS (%)', 'Item-log coverage (%)',
+                'Attempts without item logs', 'Content version', 'Version attempts', 'Version MPS (%)',
+                'Item ID', 'Competency/topic', 'Question', 'Correct count', 'Response count',
+                'Difficulty (%)', 'Upper correct', 'Upper group size', 'Lower correct',
+                'Lower group size', 'Discrimination index', 'Omissions', 'Omission rate (%)',
+                'Option counts', 'Flag', 'Items in competency', 'Competency MPS (%)', 'Action', 'Report thresholds'
+            ];
+            const csv = [
+                headers.map(spreadsheetSafeCsvCell).join(','),
+                ...rows.map(row => headers.map(header => spreadsheetSafeCsvCell(row[header])).join(','))
+            ].join('\r\n');
+            const blob = new Blob(['\ufeff', csv], { type: 'text/csv;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const link = document.createElement('a');
+            link.href = url;
+            link.download = `${itemAnalysisFilePrefix(latestItemAnalysis)}.csv`;
+            link.click();
+            URL.revokeObjectURL(url);
+        }
+
+        function downloadItemAnalysisExcel() {
+            if (!latestItemAnalysis) return;
+            const report = latestItemAnalysis;
+            const workbook = XLSX.utils.book_new();
+            const summary = [
+                { Metric: 'Grade', Value: report.filters.grade },
+                { Metric: 'Subject', Value: report.subjectName || report.filters.subjectCode },
+                { Metric: 'Subject code', Value: report.filters.subjectCode },
+                { Metric: 'Section', Value: report.filters.section },
+                { Metric: 'Term', Value: report.filters.term },
+                { Metric: 'Assessment mode', Value: report.filters.assessmentMode },
+                { Metric: 'Submitted attempts', Value: report.resultCount },
+                { Metric: 'Overall MPS (%)', Value: report.overallMps === null ? 'N/A' : report.overallMps.toFixed(2) },
+                { Metric: 'Complete item-log coverage (%)', Value: report.coveragePercentage.toFixed(2) },
+                { Metric: 'Attempts without item logs', Value: report.unloggedResults },
+                { Metric: 'Upper/lower group split (%)', Value: report.upperLowerGroupPercent },
+                { Metric: 'Difficulty range (%)', Value: `${report.thresholds.difficultyMin}-${report.thresholds.difficultyMax}` },
+                { Metric: 'Minimum discrimination index', Value: report.thresholds.discriminationMin },
+                { Metric: 'Least-learned competency MPS (%)', Value: report.thresholds.competencyMpsMin },
+                { Metric: 'Minimum upper/lower group size', Value: report.thresholds.groupSizeMin }
+            ];
+            XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(summary), 'Summary');
+            report.versions.forEach((version, index) => {
+                const suffix = index + 1;
+                const itemRows = version.items.map(item => ({
+                    'Content version': version.version,
+                    'Item ID': item.questionId,
+                    'Competency/topic': item.competency || 'Not mapped',
+                    Question: item.questionText,
+                    'Correct count': item.correctCount,
+                    'Response count': item.responseCount,
+                    'Difficulty (%)': Number(item.difficulty.toFixed(2)),
+                    'Upper correct': item.upperCorrect,
+                    'Upper group size': item.upperGroupSize,
+                    'Lower correct': item.lowerCorrect,
+                    'Lower group size': item.lowerGroupSize,
+                    'Discrimination index': item.discrimination === null ? `N/A (${item.discriminationStatus})` : Number(item.discrimination.toFixed(3)),
+                    Omissions: item.omittedCount,
+                    'Omission rate (%)': Number(item.omitRate.toFixed(2)),
+                    'Option counts': analysisOptionDistribution(item),
+                    Flag: item.leastLearned ? 'Least learned' : '',
+                    Action: item.action
+                }));
+                const competencyRows = version.competencies.map(item => ({
+                    'Competency/topic': item.name,
+                    'Items in competency': item.itemCount,
+                    'Correct count': item.correctCount,
+                    'Response count': item.responseCount,
+                    'MPS (%)': Number(item.mps.toFixed(2)),
+                    Flag: item.leastLearned ? 'Least learned' : 'At/above threshold'
+                }));
+                XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(itemRows), `Items ${suffix}`);
+                if (competencyRows.length > 0) {
+                    XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(competencyRows), `Competencies ${suffix}`);
+                }
+            });
+            XLSX.writeFile(workbook, `${itemAnalysisFilePrefix(report)}.xlsx`);
+        }
+
+        runItemAnalysisBtn.addEventListener('click', runItemAnalysis);
+        exportItemAnalysisCsvBtn.addEventListener('click', downloadItemAnalysisCsv);
+        exportItemAnalysisXlsxBtn.addEventListener('click', downloadItemAnalysisExcel);
+        analysisGradeSelect.addEventListener('change', () => {
+            invalidateItemAnalysis();
+            populateAnalysisSection(analysisGradeSelect.value);
+            populateAnalysisSubjects();
+        });
+        [
+            analysisTermSelect,
+            analysisSubjectSelect,
+            analysisSectionSelect,
+            analysisModeSelect,
+            analysisDifficultyMinInput,
+            analysisDifficultyMaxInput,
+            analysisDiscriminationMinInput,
+            analysisMpsMinInput,
+            analysisGroupSizeInput
+        ].forEach(input => input.addEventListener('change', () => {
+            invalidateItemAnalysis();
+            itemAnalysisStatus.textContent = 'Filters or thresholds changed. Run the analysis again before exporting.';
+            itemAnalysisStatus.style.color = '#555';
+        }));
+
         populateSectionSelect(manageSectionLevelSelect, manageGradeLevelSelect.value, true);
         populateSectionSelect(pinSectionSelect, pinGradeSelect.value, false);
         populateSectionSelect(teacherSectionSelect, teacherGradeSelect.value, false);
+        populateAnalysisSection(analysisGradeSelect.value);
 
         function subjectLookupLabel(subject) {
             return `${subject.grade} / ${subject.subject_code}`;
@@ -1718,6 +2281,7 @@
         refreshSubjectManagement();
         loadPinResetRequests();
         updateStats();
+        populateAnalysisSubjects();
     </script>
 </body>
 </html>

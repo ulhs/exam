@@ -203,6 +203,19 @@ Key fields:
 
 Students may read their own rows. Administrators may read and delete all rows. Public leaderboard access is provided only through `get_public_leaderboard` RPCs, not direct public table reads.
 
+### `public.exam_result_items`
+
+Server-only item snapshot for a scored result. One row is stored for every question, including unanswered questions.
+
+Key fields:
+
+- `result_id`, `question_id`, and SHA-256 `content_version`
+- Question text, optional competency/topic, and option text snapshot
+- Server-validated correct and selected option indexes
+- `is_correct`, with unanswered items recorded as incorrect
+
+The table has RLS enabled and all direct `anon`/`authenticated` privileges revoked. Only service-role Edge Function and RPC workflows can write or read these rows. The admin report returns aggregates, not learner-linked response rows. Deleting a result cascades to its item snapshots.
+
 ### `public.quiz_settings`
 
 Singleton row with `id = 1`.
@@ -214,8 +227,9 @@ Fields include `timer_enabled`, `duration_minutes`, `warning_minutes`, and `upda
 - Credential, session, and result tables retain compatibility `student_id` values synchronized with `student_id_number`.
 - Insert/update triggers reject conflicting legacy/canonical IDs.
 - `exam_results.session_id` is unique and references `(exam_sessions.id, exam_sessions.user_id)`.
+- `exam_result_items.result_id` references `exam_results(id)` with cascade delete; its composite primary key prevents duplicate question rows for a result.
 - Subject assignments and exam partitions reference `exam_subjects(grade, subject_code)`.
-- Teacher assignments, sessions, results, and upload history are scoped by grade/subject/section/term.
+- Teacher assignments, sessions, results, and upload history are scoped by grade/subject/section/term. Item rows retain the exact question snapshot and content version used at submission.
 
 Do not create new direct foreign keys or rename identifier columns without updating these compatibility guarantees.
 
@@ -243,6 +257,10 @@ Publicly executable overloads provide restricted term/section leaderboard reads.
 
 The leaderboard returns the best attempt per student, ordered by score and submission time, with a limit of 10. It exposes only student name, score, total, and submission time.
 
+### `record_exam_result_with_items`
+
+Service-role-only transaction that locks an unsubmitted session, validates the submitted score against the complete item-response array, inserts the scored result and every item snapshot, and marks the session submitted. A failure rolls back the result, item rows, and session update together.
+
 ### `is_valid_exam_section`
 
 Immutable SQL function that validates grade/section combinations.
@@ -254,6 +272,7 @@ RLS is enabled for the portal tables.
 - Anonymous and authenticated users can read active exam subjects and singleton quiz settings.
 - Anonymous users cannot directly read rosters, credentials, sessions, results, or private PIN tables.
 - RLS policies restrict students to their own session/result rows and administrators to all rows.
+- `exam_result_items` has no browser-role grants or read policies; administrators receive only scoped aggregate item-analysis reports through the admin-authorized `exam-admin` Edge Function.
 - Administrators read all sessions/results and manage subjects, quiz settings, and assignments.
 - Teacher assignments can be read by their own user.
 - Sensitive tables have direct grants revoked from browser roles and granted to `service_role`.
@@ -290,8 +309,10 @@ Teacher upload history stores prior private objects under `_history/` paths. Sto
 - `student-auth`: anonymous Auth session, roster/PIN verification, PIN changes, lockout, and session binding.
 - `start-exam`: verifies the student and active roster, loads questions, and creates an official session.
 - `self-check`: verifies the student and loads questions/answer indexes for practice; stores the attempt as `self-check`.
-- `submit-exam`: validates the session and answers, loads private content, calculates score server-side, and inserts a result.
-- `exam-admin`: administrators manage subjects, assignments, rosters, PINs, reset requests, and reports.
+- `submit-exam`: validates the session and answers, loads private content, calculates the score server-side, fingerprints the exact exam version, and calls the atomic result/item RPC.
+- `exam-admin`: administrators manage subjects, assignments, rosters, PINs, reset requests, and reports, including item analysis aggregated server-side by term, grade, subject, section, mode, and content version.
 - `teacher-workspace`: exact-assignment roster views, results, uploads, history, and rollbacks.
 
 The browser never calculates official grades from private answer keys.
+
+Item difficulty, upper/lower discrimination, and competency MPS thresholds are editable per-report parameters rather than DepEd-mandated constants. The dashboard starts with configurable defaults; exports include the selected method and thresholds. The upper/lower method targets the top/bottom 27%, includes tied boundary scores, and suppresses discrimination if the groups overlap or either group is below the configured minimum. Each submitted attempt counts separately. Historical results without item snapshots can contribute to exam-level MPS but are excluded from item and competency metrics.

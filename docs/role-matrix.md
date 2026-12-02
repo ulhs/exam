@@ -140,12 +140,14 @@ The service-role key must never be included in browser JavaScript, HTML, static 
 - The browser receives options but never receives the official answer key.
 - Official scoring occurs in `submit-exam`.
 - Self-check may receive correctness indexes for immediate feedback, but remains stored as `assessment_mode = 'self-check'`.
+- Submitted item snapshots are written server-side to `exam_result_items`; the browser cannot read that table.
 
 ### Results and leaderboards
 
 - Exam results include verified name, canonical student ID, grade, subject, section, term, mode, score, and total.
 - Students may only read their own RLS-visible rows.
 - Administrators may read/delete all result rows.
+- Item-response snapshots are service-role-only. The admin dashboard receives aggregate item and competency metrics from `exam-admin` after its server-side admin check, never the underlying learner-linked response rows.
 - Public leaderboards use security-definer RPCs restricted to valid grade/subject/section/term/mode inputs.
 - Self-check results must not be used as official grades or rankings.
 - Leaderboard RPCs should expose only name, score, total, and submission time.
@@ -167,6 +169,7 @@ The data boundary is grade, subject, section, and term.
 - `teacher_assignments`: own-user read and administrator management.
 - `exam_sessions`: own student read and administrator read.
 - `exam_results`: own student read, public leaderboard only through RPC, and administrator read/delete.
+- `exam_result_items`: direct browser access revoked; server-side service role only.
 - `quiz_settings`: public read and administrator management.
 - Sensitive roster, credential, PIN, alias, reset, upload-history, and session internals: direct browser access revoked.
 

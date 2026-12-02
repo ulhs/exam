@@ -1,12 +1,20 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
-import { examGrades, examStoragePrefix, isValidExamSection } from "../_shared/exam-sections.ts";
-import { readStudentIdNumber, resolveStudentIdNumber } from "../_shared/student-id-number.ts";
+import {
+  examGrades,
+  examStoragePrefix,
+  isValidExamSection,
+} from "../_shared/exam-sections.ts";
+import {
+  readStudentIdNumber,
+  resolveStudentIdNumber,
+} from "../_shared/student-id-number.ts";
 import { getStudentRoster } from "../_shared/student-roster.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
-const serviceRoleKey = Deno.env.get("EXAM_SERVICE_KEY") ?? Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
+const serviceRoleKey = Deno.env.get("EXAM_SERVICE_KEY") ??
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY");
 if (!serviceRoleKey) throw new Error("Missing service-role key configuration");
 
 const adminClient = createClient(supabaseUrl, serviceRoleKey);
@@ -14,8 +22,18 @@ const allowedTerms = new Set([1, 2, 3]);
 const encoder = new TextEncoder();
 const maxPayloadBytes = 1_500_000;
 
-type Question = { id: string; question: string; options: string[] };
-type UploadTarget = { bucket: string; path: string; contents: string; blob?: Blob };
+type Question = {
+  id: string;
+  question: string;
+  options: string[];
+  competency?: string;
+};
+type UploadTarget = {
+  bucket: string;
+  path: string;
+  contents: string;
+  blob?: Blob;
+};
 
 function validQuestions(value: unknown): value is Question[] {
   if (!Array.isArray(value) || value.length === 0) return false;
@@ -23,10 +41,18 @@ function validQuestions(value: unknown): value is Question[] {
   return value.every((question) => {
     if (!question || typeof question !== "object") return false;
     const item = question as Record<string, unknown>;
-    if (typeof item.id !== "string" || !item.id.trim() || item.id !== item.id.trim() || ids.has(item.id) ||
-        typeof item.question !== "string" || !item.question.trim() ||
-        !Array.isArray(item.options) || item.options.length < 2 ||
-      !item.options.every((option) => typeof option === "string" && option.trim())) return false;
+    if (
+      typeof item.id !== "string" || !item.id.trim() ||
+      item.id !== item.id.trim() || ids.has(item.id) ||
+      typeof item.question !== "string" || !item.question.trim() ||
+      !Array.isArray(item.options) || item.options.length < 2 ||
+      !item.options.every((option) =>
+        typeof option === "string" && option.trim()
+      ) ||
+      item.competency !== undefined &&
+        (typeof item.competency !== "string" || !item.competency.trim() ||
+          item.competency.length > 120)
+    ) return false;
     ids.add(item.id);
     return true;
   });
@@ -35,13 +61,16 @@ function validQuestions(value: unknown): value is Question[] {
 function validAnswerKey(value: unknown, questions: Question[]) {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const answerKey = value as Record<string, unknown>;
-  const questionById = new Map(questions.map((question) => [question.id, question]));
-  const ids = [...questionById.keys()];
-  return Object.keys(answerKey).length === ids.length && ids.every((id) =>
-    Number.isInteger(answerKey[id]) &&
-    (answerKey[id] as number) >= 0 &&
-    (answerKey[id] as number) < questionById.get(id)!.options.length
+  const questionById = new Map(
+    questions.map((question) => [question.id, question]),
   );
+  const ids = [...questionById.keys()];
+  return Object.keys(answerKey).length === ids.length &&
+    ids.every((id) =>
+      Number.isInteger(answerKey[id]) &&
+      (answerKey[id] as number) >= 0 &&
+      (answerKey[id] as number) < questionById.get(id)!.options.length
+    );
 }
 
 async function isAdmin(userId: string) {
@@ -51,9 +80,18 @@ async function isAdmin(userId: string) {
   return Boolean(data);
 }
 
-async function hasAssignment(userId: string, grade: string, subjectCode: string, section: string, term: number) {
+async function hasAssignment(
+  userId: string,
+  grade: string,
+  subjectCode: string,
+  section: string,
+  term: number,
+) {
   const { data, error } = await adminClient.from("teacher_assignments")
-    .select("user_id").eq("user_id", userId).eq("grade", grade).eq("subject_code", subjectCode)
+    .select("user_id").eq("user_id", userId).eq("grade", grade).eq(
+      "subject_code",
+      subjectCode,
+    )
     .eq("section", section).eq("term", term).maybeSingle();
   if (error) throw error;
   return Boolean(data);
@@ -87,12 +125,19 @@ async function authorizedForAssignment(
   section: string,
   term: number,
 ) {
-  return await isAdmin(userId) || await hasAssignment(userId, grade, subjectCode, section, term);
+  return await isAdmin(userId) ||
+    await hasAssignment(userId, grade, subjectCode, section, term);
 }
 
-function validAssignment(grade: unknown, subjectCode: unknown, section: unknown, term: unknown) {
+function validAssignment(
+  grade: unknown,
+  subjectCode: unknown,
+  section: unknown,
+  term: unknown,
+) {
   return typeof grade === "string" && examGrades.has(grade) &&
-    typeof subjectCode === "string" && /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(subjectCode) &&
+    typeof subjectCode === "string" &&
+    /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(subjectCode) &&
     typeof section === "string" && isValidExamSection(grade, section) &&
     Number.isInteger(term) && allowedTerms.has(term as number);
 }
@@ -104,13 +149,24 @@ async function rosterForAssignment(grade: string, section: string) {
 async function writeVersionedTargets(
   targets: UploadTarget[],
   previous: Array<Blob | null>,
-  assignment: { grade: string; subjectCode: string; section: string; term: number },
+  assignment: {
+    grade: string;
+    subjectCode: string;
+    section: string;
+    term: number;
+  },
   userId: string,
   userEmail: string | null,
   action: "upload" | "rollback",
 ) {
   const historyId = crypto.randomUUID();
-  const versionRoot = `_history/${examStoragePrefix(assignment.grade, assignment.subjectCode, assignment.section)}/term${assignment.term}/${historyId}`;
+  const versionRoot = `_history/${
+    examStoragePrefix(
+      assignment.grade,
+      assignment.subjectCode,
+      assignment.section,
+    )
+  }/term${assignment.term}/${historyId}`;
   const archivedPaths: string[] = [];
   let previousQuestionsPath: string | null = null;
   let previousAnswerKeyPath: string | null = null;
@@ -121,11 +177,17 @@ async function writeVersionedTargets(
       if (!previous[index]) continue;
       const target = targets[index];
       const isQuestions = target.bucket === "exam-content-private";
-      const path = `${versionRoot}/${isQuestions ? "questions.json" : "answer-key.json"}`;
-      const { error } = await adminClient.storage.from(target.bucket).upload(path, previous[index]!, {
-        upsert: false,
-        contentType: "application/json",
-      });
+      const path = `${versionRoot}/${
+        isQuestions ? "questions.json" : "answer-key.json"
+      }`;
+      const { error } = await adminClient.storage.from(target.bucket).upload(
+        path,
+        previous[index]!,
+        {
+          upsert: false,
+          contentType: "application/json",
+        },
+      );
       if (error) throw error;
       archivedPaths.push(`${target.bucket}|${path}`);
       if (isQuestions) previousQuestionsPath = path;
@@ -135,16 +197,23 @@ async function writeVersionedTargets(
     for (let index = 0; index < targets.length; index += 1) {
       attempted = index;
       const target = targets[index];
-      const contents = target.blob ?? new Blob([target.contents], { type: "application/json" });
-      const { error } = await adminClient.storage.from(target.bucket).upload(target.path, contents, {
-        upsert: true,
-        contentType: "application/json",
-        cacheControl: "0",
-      });
+      const contents = target.blob ??
+        new Blob([target.contents], { type: "application/json" });
+      const { error } = await adminClient.storage.from(target.bucket).upload(
+        target.path,
+        contents,
+        {
+          upsert: true,
+          contentType: "application/json",
+          cacheControl: "0",
+        },
+      );
       if (error) throw error;
     }
 
-    const { error: historyError } = await adminClient.from("teacher_upload_history").insert({
+    const { error: historyError } = await adminClient.from(
+      "teacher_upload_history",
+    ).insert({
       id: historyId,
       uploaded_by: userId,
       uploaded_by_email: userEmail,
@@ -168,8 +237,14 @@ async function writeVersionedTargets(
     }
     for (const archivedPath of archivedPaths) {
       const [bucket, path] = archivedPath.split("|", 2);
-      const { error: removeError } = await adminClient.storage.from(bucket).remove([path]);
-      if (removeError) console.error("Could not remove incomplete upload-history object", removeError);
+      const { error: removeError } = await adminClient.storage.from(bucket)
+        .remove([path]);
+      if (removeError) {
+        console.error(
+          "Could not remove incomplete upload-history object",
+          removeError,
+        );
+      }
     }
     throw error;
   }
@@ -188,8 +263,12 @@ async function objectExists(bucket: string, objectPath: string) {
 }
 
 Deno.serve(async (request) => {
-  if (request.method === "OPTIONS") return new Response("ok", { headers: corsHeaders });
-  if (request.method !== "POST") return jsonResponse({ error: "Method not allowed" }, 405);
+  if (request.method === "OPTIONS") {
+    return new Response("ok", { headers: corsHeaders });
+  }
+  if (request.method !== "POST") {
+    return jsonResponse({ error: "Method not allowed" }, 405);
+  }
 
   const authHeader = request.headers.get("Authorization");
   if (!authHeader) return jsonResponse({ error: "Unauthorized" }, 401);
@@ -208,68 +287,117 @@ Deno.serve(async (request) => {
 
   try {
     if (body.action === "list") {
-      const [{ data, error }, { data: subjects, error: subjectsError }] = await Promise.all([
-        adminClient.from("teacher_assignments")
-          .select("grade, subject_code, section, term")
-          .eq("user_id", user.id).order("grade").order("subject_code").order("section").order("term"),
-        adminClient.from("exam_subjects").select("grade, subject_code, subject_name, is_active"),
-      ]);
+      const [{ data, error }, { data: subjects, error: subjectsError }] =
+        await Promise.all([
+          adminClient.from("teacher_assignments")
+            .select("grade, subject_code, section, term")
+            .eq("user_id", user.id).order("grade").order("subject_code").order(
+              "section",
+            ).order("term"),
+          adminClient.from("exam_subjects").select(
+            "grade, subject_code, subject_name, is_active",
+          ),
+        ]);
       if (error) throw error;
       if (subjectsError) throw subjectsError;
       const subjectByKey = new Map((subjects ?? []).map((subject) => [
         `${subject.grade}|${subject.subject_code}`,
         subject,
       ]));
-      const assignments = await Promise.all((data ?? []).map(async (assignment) => {
-        const subject = subjectByKey.get(`${assignment.grade}|${assignment.subject_code}`);
-        if (!subject?.is_active) return null;
+      const assignments = await Promise.all(
+        (data ?? []).map(async (assignment) => {
+          const subject = subjectByKey.get(
+            `${assignment.grade}|${assignment.subject_code}`,
+          );
+          if (!subject?.is_active) return null;
 
-        const examPrefix = `${examStoragePrefix(assignment.grade, assignment.subject_code, assignment.section)}/term${assignment.term}`;
-        const [questions, answerKey, rosterCount] = await Promise.all([
-          objectExists("exam-content-private", `${examPrefix}/questions.json`),
-          objectExists("answer-keys-private", `${examPrefix}/answer-key.json`),
-          adminClient.from("student_roster").select("student_id_number", { count: "exact", head: true })
-            .eq("grade_level", assignment.grade).eq("section", assignment.section).eq("active", true),
-        ]);
-        if (rosterCount.error) throw rosterCount.error;
+          const examPrefix = `${
+            examStoragePrefix(
+              assignment.grade,
+              assignment.subject_code,
+              assignment.section,
+            )
+          }/term${assignment.term}`;
+          const [questions, answerKey, rosterCount] = await Promise.all([
+            objectExists(
+              "exam-content-private",
+              `${examPrefix}/questions.json`,
+            ),
+            objectExists(
+              "answer-keys-private",
+              `${examPrefix}/answer-key.json`,
+            ),
+            adminClient.from("student_roster").select("student_id_number", {
+              count: "exact",
+              head: true,
+            })
+              .eq("grade_level", assignment.grade).eq(
+                "section",
+                assignment.section,
+              ).eq("active", true),
+          ]);
+          if (rosterCount.error) throw rosterCount.error;
 
-        return {
-          ...assignment,
-          subject_name: subject.subject_name,
-          readiness: { questions, answerKey, roster: (rosterCount.count ?? 0) > 0 },
-        };
-      }));
+          return {
+            ...assignment,
+            subject_name: subject.subject_name,
+            readiness: {
+              questions,
+              answerKey,
+              roster: (rosterCount.count ?? 0) > 0,
+            },
+          };
+        }),
+      );
       return jsonResponse({ assignments: assignments.filter(Boolean) });
     }
 
-    if (body.action === "results" || body.action === "roster" || body.action === "history" ||
-        body.action === "request-pin-reset" || body.action === "rollback") {
+    if (
+      body.action === "results" || body.action === "roster" ||
+      body.action === "history" ||
+      body.action === "request-pin-reset" || body.action === "rollback"
+    ) {
       const { grade, subjectCode, section, term } = body;
       if (!validAssignment(grade, subjectCode, section, term)) {
-        return jsonResponse({ error: "Choose a valid assigned grade, subject, section, and term" }, 400);
+        return jsonResponse({
+          error: "Choose a valid assigned grade, subject, section, and term",
+        }, 400);
       }
       const assignmentGrade = grade as string;
       const assignmentSubject = subjectCode as string;
       const assignmentSection = section as string;
       const assignmentTerm = term as number;
-      if (!await authorizedForAssignment(
-        user.id,
-        assignmentGrade,
-        assignmentSubject,
-        assignmentSection,
-        assignmentTerm,
-      )) return jsonResponse({ error: "You are not assigned to this class and term" }, 403);
+      if (
+        !await authorizedForAssignment(
+          user.id,
+          assignmentGrade,
+          assignmentSubject,
+          assignmentSection,
+          assignmentTerm,
+        )
+      ) {
+        return jsonResponse({
+          error: "You are not assigned to this class and term",
+        }, 403);
+      }
 
       if (body.action === "results") {
-        if (body.mode !== undefined && !["official", "self-check", "all"].includes(String(body.mode))) {
+        if (
+          body.mode !== undefined &&
+          !["official", "self-check", "all"].includes(String(body.mode))
+        ) {
           return jsonResponse({ error: "Choose a valid assessment mode" }, 400);
         }
         let query = adminClient.from("exam_results")
-          .select("student_id_number, student_name, assessment_mode, score, total, submitted_at")
+          .select(
+            "student_id_number, student_name, assessment_mode, score, total, submitted_at",
+          )
           .eq("grade", assignmentGrade).eq("subject_code", assignmentSubject)
           .eq("section", assignmentSection).eq("term", assignmentTerm)
           .order("submitted_at", { ascending: false }).limit(1000);
-        if (body.mode && body.mode !== "all") query = query.eq("assessment_mode", body.mode);
+        if (body.mode && body.mode !== "all") {
+          query = query.eq("assessment_mode", body.mode);
+        }
         const { data, error } = await query;
         if (error) throw error;
         return jsonResponse({
@@ -281,18 +409,25 @@ Deno.serve(async (request) => {
       }
 
       if (body.action === "roster") {
-        const roster = await rosterForAssignment(assignmentGrade, assignmentSection);
-        return jsonResponse({ roster: roster.map((student) => ({
-          student_id_number: student.student_id_number,
-          studentId: student.student_id_number,
-          displayName: student.full_name,
-          active: student.active,
-        })) });
+        const roster = await rosterForAssignment(
+          assignmentGrade,
+          assignmentSection,
+        );
+        return jsonResponse({
+          roster: roster.map((student) => ({
+            student_id_number: student.student_id_number,
+            studentId: student.student_id_number,
+            displayName: student.full_name,
+            active: student.active,
+          })),
+        });
       }
 
       if (body.action === "history") {
         const { data, error } = await adminClient.from("teacher_upload_history")
-          .select("id, action, previous_questions_path, previous_answer_key_path, created_at, uploaded_by_email")
+          .select(
+            "id, action, previous_questions_path, previous_answer_key_path, created_at, uploaded_by_email",
+          )
           .eq("grade", assignmentGrade).eq("subject_code", assignmentSubject)
           .eq("section", assignmentSection).eq("term", assignmentTerm)
           .order("created_at", { ascending: false }).limit(50);
@@ -303,7 +438,9 @@ Deno.serve(async (request) => {
       if (body.action === "request-pin-reset") {
         const requestedStudentId = readStudentIdNumber(body);
         if (!requestedStudentId) {
-          return jsonResponse({ error: "Enter the student's Student ID Number" }, 400);
+          return jsonResponse({
+            error: "Enter the student's Student ID Number",
+          }, 400);
         }
         const studentIdNumber = await resolveStudentIdNumber(
           adminClient,
@@ -311,117 +448,223 @@ Deno.serve(async (request) => {
           assignmentGrade,
           assignmentSection,
         );
-        const roster = await rosterForAssignment(assignmentGrade, assignmentSection);
+        const roster = await rosterForAssignment(
+          assignmentGrade,
+          assignmentSection,
+        );
         const student = roster.find((entry) =>
           entry.active && entry.student_id_number === studentIdNumber
         );
-        if (!student) return jsonResponse({ error: "Active student not found in this section roster" }, 404);
-        const { data: pending, error: pendingError } = await adminClient.from("student_pin_reset_requests")
-          .select("id").eq("student_id_number", studentIdNumber).eq("grade", assignmentGrade)
-          .eq("section", assignmentSection).eq("status", "pending").maybeSingle();
+        if (!student) {
+          return jsonResponse({
+            error: "Active student not found in this section roster",
+          }, 404);
+        }
+        const { data: pending, error: pendingError } = await adminClient.from(
+          "student_pin_reset_requests",
+        )
+          .select("id").eq("student_id_number", studentIdNumber).eq(
+            "grade",
+            assignmentGrade,
+          )
+          .eq("section", assignmentSection).eq("status", "pending")
+          .maybeSingle();
         if (pendingError) throw pendingError;
         if (pending) return jsonResponse({ ok: true, alreadyPending: true });
-        const { error } = await adminClient.from("student_pin_reset_requests").insert({
-          student_id_number: studentIdNumber,
-          grade: assignmentGrade,
-          section: assignmentSection,
-          requested_by: user.id,
-        });
-        if (error?.code === "23505") return jsonResponse({ ok: true, alreadyPending: true });
+        const { error } = await adminClient.from("student_pin_reset_requests")
+          .insert({
+            student_id_number: studentIdNumber,
+            grade: assignmentGrade,
+            section: assignmentSection,
+            requested_by: user.id,
+          });
+        if (error?.code === "23505") {
+          return jsonResponse({ ok: true, alreadyPending: true });
+        }
         if (error) throw error;
         return jsonResponse({ ok: true, alreadyPending: false });
       }
 
-      if (typeof body.historyId !== "string" || !/^[0-9a-f-]{36}$/i.test(body.historyId)) {
-        return jsonResponse({ error: "Select a valid upload-history entry" }, 400);
+      if (
+        typeof body.historyId !== "string" ||
+        !/^[0-9a-f-]{36}$/i.test(body.historyId)
+      ) {
+        return jsonResponse(
+          { error: "Select a valid upload-history entry" },
+          400,
+        );
       }
-      const { data: version, error: versionError } = await adminClient.from("teacher_upload_history")
+      const { data: version, error: versionError } = await adminClient.from(
+        "teacher_upload_history",
+      )
         .select("id, previous_questions_path, previous_answer_key_path")
         .eq("id", body.historyId).eq("grade", assignmentGrade)
         .eq("subject_code", assignmentSubject).eq("section", assignmentSection)
         .eq("term", assignmentTerm).maybeSingle();
       if (versionError) throw versionError;
-      if (!version?.previous_questions_path || !version.previous_answer_key_path) {
-        return jsonResponse({ error: "This entry has no complete previous version to restore" }, 409);
+      if (
+        !version?.previous_questions_path || !version.previous_answer_key_path
+      ) {
+        return jsonResponse({
+          error: "This entry has no complete previous version to restore",
+        }, 409);
       }
 
-      const { data: activeSessions, error: sessionError } = await adminClient.from("exam_sessions")
-        .select("id").eq("grade", assignmentGrade).eq("subject_code", assignmentSubject)
-        .eq("section", assignmentSection).eq("term", assignmentTerm).is("submitted_at", null)
-        .gte("started_at", new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString()).limit(1);
+      const { data: activeSessions, error: sessionError } = await adminClient
+        .from("exam_sessions")
+        .select("id").eq("grade", assignmentGrade).eq(
+          "subject_code",
+          assignmentSubject,
+        )
+        .eq("section", assignmentSection).eq("term", assignmentTerm).is(
+          "submitted_at",
+          null,
+        )
+        .gte(
+          "started_at",
+          new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString(),
+        ).limit(1);
       if (sessionError) throw sessionError;
       if (activeSessions?.length) {
-        return jsonResponse({ error: "Cannot restore exam files while a student has an unsubmitted attempt" }, 409);
+        return jsonResponse({
+          error:
+            "Cannot restore exam files while a student has an unsubmitted attempt",
+        }, 409);
       }
 
-      const examPath = `${examStoragePrefix(assignmentGrade, assignmentSubject, assignmentSection)}/term${assignmentTerm}`;
+      const examPath = `${
+        examStoragePrefix(assignmentGrade, assignmentSubject, assignmentSection)
+      }/term${assignmentTerm}`;
       const targets: UploadTarget[] = [
-        { bucket: "exam-content-private", path: `${examPath}/questions.json`, contents: "" },
-        { bucket: "answer-keys-private", path: `${examPath}/answer-key.json`, contents: "" },
+        {
+          bucket: "exam-content-private",
+          path: `${examPath}/questions.json`,
+          contents: "",
+        },
+        {
+          bucket: "answer-keys-private",
+          path: `${examPath}/answer-key.json`,
+          contents: "",
+        },
       ];
-      const [previousQuestions, previousAnswerKey, restoredQuestions, restoredAnswerKey] = await Promise.all([
+      const [
+        previousQuestions,
+        previousAnswerKey,
+        restoredQuestions,
+        restoredAnswerKey,
+      ] = await Promise.all([
         snapshot(targets[0].bucket, targets[0].path),
         snapshot(targets[1].bucket, targets[1].path),
-        adminClient.storage.from("exam-content-private").download(version.previous_questions_path),
-        adminClient.storage.from("answer-keys-private").download(version.previous_answer_key_path),
+        adminClient.storage.from("exam-content-private").download(
+          version.previous_questions_path,
+        ),
+        adminClient.storage.from("answer-keys-private").download(
+          version.previous_answer_key_path,
+        ),
       ]);
-      if (restoredQuestions.error || restoredAnswerKey.error || !restoredQuestions.data || !restoredAnswerKey.data) {
-        return jsonResponse({ error: "The archived exam version is unavailable" }, 404);
+      if (
+        restoredQuestions.error || restoredAnswerKey.error ||
+        !restoredQuestions.data || !restoredAnswerKey.data
+      ) {
+        return jsonResponse({
+          error: "The archived exam version is unavailable",
+        }, 404);
       }
       targets[0].blob = restoredQuestions.data;
       targets[1].blob = restoredAnswerKey.data;
-      await writeVersionedTargets(targets, [previousQuestions, previousAnswerKey], {
-        grade: assignmentGrade,
-        subjectCode: assignmentSubject,
-        section: assignmentSection,
-        term: assignmentTerm,
-      }, user.id, user.email ?? null, "rollback");
+      await writeVersionedTargets(
+        targets,
+        [previousQuestions, previousAnswerKey],
+        {
+          grade: assignmentGrade,
+          subjectCode: assignmentSubject,
+          section: assignmentSection,
+          term: assignmentTerm,
+        },
+        user.id,
+        user.email ?? null,
+        "rollback",
+      );
       return jsonResponse({ ok: true });
     }
 
-    if (body.action !== "upload" || typeof body.grade !== "string" ||
-        !examGrades.has(body.grade) || typeof body.subjectCode !== "string" ||
-        !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(body.subjectCode) || typeof body.section !== "string" ||
-      !isValidExamSection(body.grade, body.section) || !Number.isInteger(body.term) ||
-        !allowedTerms.has(body.term as number)) {
+    if (
+      body.action !== "upload" || typeof body.grade !== "string" ||
+      !examGrades.has(body.grade) || typeof body.subjectCode !== "string" ||
+      !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(body.subjectCode) ||
+      typeof body.section !== "string" ||
+      !isValidExamSection(body.grade, body.section) ||
+      !Number.isInteger(body.term) ||
+      !allowedTerms.has(body.term as number)
+    ) {
       return jsonResponse({ error: "Invalid upload request" }, 400);
     }
     const grade = body.grade;
     const subjectCode = body.subjectCode;
     const section = body.section;
     const term = body.term as number;
-    const { data: subject, error: subjectError } = await adminClient.from("exam_subjects")
-      .select("grade").eq("grade", grade).eq("subject_code", subjectCode).eq("is_active", true).maybeSingle();
+    const { data: subject, error: subjectError } = await adminClient.from(
+      "exam_subjects",
+    )
+      .select("grade").eq("grade", grade).eq("subject_code", subjectCode).eq(
+        "is_active",
+        true,
+      ).maybeSingle();
     if (subjectError) throw subjectError;
-    if (!subject) return jsonResponse({ error: "Subject is not active for this grade" }, 400);
+    if (!subject) {
+      return jsonResponse(
+        { error: "Subject is not active for this grade" },
+        400,
+      );
+    }
     const isAdministrator = await isAdmin(user.id);
     const isAllowed = isAdministrator ||
       await hasAssignment(user.id, grade, subjectCode, section, term);
     if (!isAllowed) {
-      return jsonResponse({ error: "You are not assigned to this grade, subject, section, and term" }, 403);
+      return jsonResponse({
+        error: "You are not assigned to this grade, subject, section, and term",
+      }, 403);
     }
 
     const payloadBytes = encoder.encode(JSON.stringify(body)).byteLength;
     if (payloadBytes > maxPayloadBytes) {
-      return jsonResponse({ error: "Combined upload is too large; keep it under 1.5 MB" }, 413);
+      return jsonResponse({
+        error: "Combined upload is too large; keep it under 1.5 MB",
+      }, 413);
     }
     if (!validQuestions(body.questions)) {
-      return jsonResponse({ error: "Questions must be a non-empty array with unique IDs, text, and at least two text options each" }, 400);
+      return jsonResponse({
+        error:
+          "Questions must be a non-empty array with unique IDs, text, and at least two text options each",
+      }, 400);
     }
     if (!validAnswerKey(body.answerKey, body.questions)) {
-      return jsonResponse({ error: "Answer key must contain one valid option index for every question ID" }, 400);
+      return jsonResponse({
+        error:
+          "Answer key must contain one valid option index for every question ID",
+      }, 400);
     }
     if (body.roster !== undefined) {
-      return jsonResponse({ error: "Shared section rosters must be managed in the admin roster tools" }, 400);
+      return jsonResponse({
+        error:
+          "Shared section rosters must be managed in the admin roster tools",
+      }, 400);
     }
 
-    const { data: activeSessions, error: sessionsError } = await adminClient.from("exam_sessions")
+    const { data: activeSessions, error: sessionsError } = await adminClient
+      .from("exam_sessions")
       .select("id").eq("grade", grade).eq("subject_code", subjectCode)
       .eq("section", section).eq("term", term).is("submitted_at", null)
-      .gte("started_at", new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString()).limit(1);
+      .gte(
+        "started_at",
+        new Date(Date.now() - 12 * 60 * 60 * 1000).toISOString(),
+      ).limit(1);
     if (sessionsError) throw sessionsError;
     if (activeSessions?.length) {
-      return jsonResponse({ error: "This exam cannot be replaced while a student has an unsubmitted attempt" }, 409);
+      return jsonResponse({
+        error:
+          "This exam cannot be replaced while a student has an unsubmitted attempt",
+      }, 409);
     }
 
     const storageGrade = examStoragePrefix(grade, subjectCode, section);
@@ -437,8 +680,17 @@ Deno.serve(async (request) => {
         contents: `${JSON.stringify(body.questions, null, 2)}\n`,
       },
     ];
-    const backups = await Promise.all(targets.map((target) => snapshot(target.bucket, target.path)));
-    await writeVersionedTargets(targets, backups, { grade, subjectCode, section, term }, user.id, user.email ?? null, "upload");
+    const backups = await Promise.all(
+      targets.map((target) => snapshot(target.bucket, target.path)),
+    );
+    await writeVersionedTargets(
+      targets,
+      backups,
+      { grade, subjectCode, section, term },
+      user.id,
+      user.email ?? null,
+      "upload",
+    );
 
     return jsonResponse({ ok: true });
   } catch (error) {

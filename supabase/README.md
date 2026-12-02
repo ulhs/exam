@@ -82,6 +82,14 @@ Roll out in this order:
 
 Do not release a term until both private files exist and pass a test submission. The current VE converter covers Grades 7, 8, 9, and 10; Grade 9 TLE needs a term-aware conversion/source workflow before its later-term content can be prepared. Terms 2 and 3 also require their approved exam and answer-key source files; the portal must not reuse Term 1 content for either term.
 
+### Item analysis rollout
+
+For an existing hosted project, first verify its target and migration history. Apply `supabase/migrations/20261202143500_item_analysis.sql` only after that review, then deploy the updated `submit-exam` and `exam-admin` functions and publish the dashboard. Do not apply a local baseline blindly to production.
+
+New submissions store private, version-bound item snapshots. Existing result rows remain valid and can contribute to exam-level MPS, but cannot supply historical item difficulty, discrimination, or competency results. The admin report shows item-log coverage and excludes missing/incomplete item logs from item metrics.
+
+The report uses configurable per-report starting values (30–80% item difficulty, D minimum 0.20, competency MPS threshold 75%, upper/lower groups targeting 27%, minimum group size 5). These are editable report settings, not DepEd-mandated thresholds. Boundary ties are included; discrimination is unavailable if tied groups overlap or either group is below the minimum. Each submitted attempt counts separately. Competency summaries require consistently tagged question objects; untagged items remain available for item-level analysis. CSV/Excel exports contain filtered aggregates and item metadata, not learner-linked answer rows.
+
 ## Student roster CSV
 
 Use the admin dashboard to import the complete current roster as UTF-8 CSV. Required columns are `student_id_number`, `full_name`, `grade_level`, and `section`. Optional columns are `sex` and `active`; omitted `active` defaults to `true`. `section` may be a lowercase/case-insensitive section slug such as `salazar`, or a grade-prefixed value such as `7-Salazar`; the importer stores the normalized slug. Every ID must be unique in the file. The upload is limited to 1.5 MB and 5,000 rows.
@@ -158,13 +166,20 @@ For a named section, add its slug between the grade and term, for example `exam-
 
 Convert VE source exam files into a term-specific private working directory with `node tools/convert-exams.mjs 1` (replace `1` with `2` or `3` for later terms). It expects files named `g7-ve-termN-questions.json`, `g8-ve-termN-questions.json`, `g9-ve-termN-questions.json`, and `g10-ve-termN-questions.json` in the user's Downloads folder; the existing Grade 9 versioned JSON source is used for Term 1 when present. The Grade 9 question-bank converter accepts the term and an optional source path: `node tools/convert-grade9-bank.mjs 1 "grade9/grade9-question bank.txt"`. Upload the generated JSON to the matching private buckets; do not publish `private-json`.
 
-Question objects must have stable IDs and options:
+Question objects must have stable IDs and options. Add an optional `competency` field to enable competency-level MPS and least-learned flags:
 
 ```json
 [
-  { "id": "grade7-q1", "question": "...", "options": ["...", "...", "...", "..."] }
+  {
+    "id": "grade7-q1",
+    "question": "...",
+    "options": ["...", "...", "...", "..."],
+    "competency": "Optional learning competency or topic"
+  }
 ]
 ```
+
+Use the same competency label for items assessing the same learning competency. Items without a competency label still appear in item-level analysis.
 
 Answer-key objects must map question IDs to zero-based option indexes:
 
