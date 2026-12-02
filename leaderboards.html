@@ -10,14 +10,11 @@
     <style>
         .leaderboard-page { width: min(94%, 860px); max-width: 860px; }
         .leaderboard-container { box-sizing: border-box; width: 100%; max-width: 800px; margin: 40px auto; padding: 20px; background: white; border-radius: 12px; box-shadow: 0 4px 20px rgba(0,0,0,0.1); }
-        .grade-tabs { display: flex; justify-content: space-around; margin-bottom: 20px; border-bottom: 2px solid #f0f0f0; padding-bottom: 10px; }
-        .mode-tabs { display: flex; justify-content: center; gap: 10px; margin-bottom: 20px; }
-        .mode-btn { padding: 8px 16px; border: 1px solid #ddd; border-radius: 6px; background: white; font-weight: bold; cursor: pointer; color: #666; }
-        .mode-btn.active { color: white; background: #2c3e50; border-color: #2c3e50; }
-        .term-selector { display: flex; align-items: center; justify-content: center; gap: 10px; margin-bottom: 16px; }
-        .term-selector select { min-height: 40px; padding: 8px 12px; border: 1px solid #ddd; border-radius: 6px; background: white; font: inherit; }
-        .tab-btn { padding: 10px 20px; border: none; background: none; font-weight: bold; cursor: pointer; color: #666; transition: color 0.3s; }
-        .tab-btn.active { color: #2c3e50; border-bottom: 3px solid #3498db; }
+        .leaderboard-filters { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 14px; margin-bottom: 20px; }
+        .filter-field { display: grid; gap: 6px; }
+        .filter-field label { color: #2c3e50; font-size: 0.9rem; font-weight: 700; }
+        .filter-field select { box-sizing: border-box; width: 100%; min-height: 42px; padding: 8px 12px; border: 1px solid #cbd2d9; border-radius: 6px; background: white; color: #2c3e50; font: inherit; }
+        .filter-field select:focus-visible { outline: 3px solid rgba(52, 152, 219, 0.35); outline-offset: 2px; }
         .leaderboard-table { width: 100%; border-collapse: collapse; margin-top: 20px; }
         .leaderboard-table th, .leaderboard-table td { padding: 12px; text-align: left; border-bottom: 1px solid #eee; }
         .leaderboard-table th { background-color: #f8f9fa; color: #2c3e50; }
@@ -27,18 +24,14 @@
         .rank.bronze { color: #9a5a24; font-size: 1.05rem; }
         .score { font-weight: bold; color: #18794e; text-align: right; }
         .no-data { text-align: center; padding: 40px; color: #999; }
+        .leaderboard-error { text-align: center; padding: 28px 16px; color: #a93226; }
         .loader { border: 4px solid #f3f3f3; border-top: 4px solid #3498db; border-radius: 50%; width: 30px; height: 30px; animation: spin 2s linear infinite; margin: 20px auto; }
         @keyframes spin { 0% { transform: rotate(0deg); } 100% { transform: rotate(360deg); } }
         @media (max-width: 600px) {
             .leaderboard-container { padding: 14px 10px; margin: 18px auto; }
-            .grade-tabs, .mode-tabs { flex-wrap: wrap; gap: 8px; }
-            .grade-tabs { justify-content: center; }
-            .mode-tabs { width: 100%; }
-            .mode-btn { flex: 1 1 120px; }
-            .tab-btn, .mode-btn { font-size: 0.8rem; padding: 8px 10px; }
-            .term-selector { flex-wrap: wrap; justify-content: flex-start; gap: 8px; }
-            .term-selector label { flex: 0 0 auto; }
-            .term-selector select { flex: 1 1 110px; min-width: 0; }
+            .leaderboard-filters { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+            .filter-field label { font-size: 0.82rem; }
+            .filter-field select { min-width: 0; padding: 8px; font-size: 0.9rem; }
             .leaderboard-table { display: block; width: 100%; max-width: 100%; overflow-x: auto; white-space: nowrap; }
             .leaderboard-table th, .leaderboard-table td { white-space: nowrap; }
         }
@@ -50,30 +43,44 @@
     </div>
     <div class="container leaderboard-page">
         <img src="assets/ulhs-logo.png" alt="School Logo" class="school-logo" />
-        <h1>Top Scorers</h1>
+        <h1>Top Scores</h1>
         
         <div class="leaderboard-container">
-            <div class="grade-tabs">
-                <button class="tab-btn active" data-grade="7" onclick="loadGrade('7')">G7 VE</button>
-                <button class="tab-btn" data-grade="8" onclick="loadGrade('8')">G8 VE</button>
-                <button class="tab-btn" data-grade="9" onclick="loadGrade('9')">G9 VE</button>
-                <button class="tab-btn" data-grade="10" onclick="loadGrade('10')">G10 VE</button>
-                <button class="tab-btn" data-grade="11" onclick="loadGrade('11')">G11</button>
-                <button class="tab-btn" data-grade="12" onclick="loadGrade('12')">G12</button>
-            </div>
-            <div class="term-selector">
-                <label for="leaderboard-section">Section</label>
-                <select id="leaderboard-section"></select>
-                <label for="leaderboard-term">Term</label>
-                <select id="leaderboard-term">
-                    <option value="1">1</option>
-                    <option value="2">2</option>
-                    <option value="3">3</option>
-                </select>
-            </div>
-            <div class="mode-tabs" aria-label="Leaderboard type">
-                <button class="mode-btn active" data-mode="official" onclick="loadLeaderboard('official')">Official</button>
-                <button class="mode-btn" data-mode="self-check" onclick="loadLeaderboard('self-check')">Self-Check</button>
+            <div class="leaderboard-filters" aria-label="Leaderboard filters">
+                <div class="filter-field">
+                    <label for="leaderboard-grade">Grade level</label>
+                    <select id="leaderboard-grade">
+                        <option value="7">Grade 7</option>
+                        <option value="8">Grade 8</option>
+                        <option value="9">Grade 9</option>
+                        <option value="10">Grade 10</option>
+                        <option value="11">Grade 11</option>
+                        <option value="12">Grade 12</option>
+                    </select>
+                </div>
+                <div class="filter-field">
+                    <label for="leaderboard-subject">Subject</label>
+                    <select id="leaderboard-subject" disabled></select>
+                </div>
+                <div class="filter-field">
+                    <label for="leaderboard-section">Section</label>
+                    <select id="leaderboard-section"></select>
+                </div>
+                <div class="filter-field">
+                    <label for="leaderboard-term">Term</label>
+                    <select id="leaderboard-term">
+                        <option value="1">Term 1</option>
+                        <option value="2">Term 2</option>
+                        <option value="3">Term 3</option>
+                    </select>
+                </div>
+                <div class="filter-field">
+                    <label for="leaderboard-mode">Exam mode</label>
+                    <select id="leaderboard-mode">
+                        <option value="official">Official</option>
+                        <option value="self-check">Self-Check</option>
+                    </select>
+                </div>
             </div>
             
             <div id="leaderboard-content">
@@ -91,9 +98,20 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="assets/supabase-client.js?v=1.0.0"></script>
     <script>
-        const termParam = new URLSearchParams(window.location.search).get('term');
+        const searchParams = new URLSearchParams(window.location.search);
+        const validGrades = new Set(['7', '8', '9', '10', '11', '12']);
+        const validModes = new Set(['official', 'self-check']);
+        const gradeParam = searchParams.get('grade');
+        let selectedGrade = validGrades.has(gradeParam) ? gradeParam : '7';
+        const termParam = searchParams.get('term');
         let selectedTerm = ['1', '2', '3'].includes(termParam) ? Number(termParam) : 1;
-        let selectedGrade = '7';
+        const modeParam = searchParams.get('mode');
+        let selectedMode = validModes.has(modeParam) ? modeParam : 'official';
+        let selectedSubjectCode = searchParams.get('subject') || '';
+        let requestedSubjectCode = selectedSubjectCode;
+        let selectedSection = searchParams.get('section');
+        let subjectRequestId = 0;
+        let leaderboardRequestId = 0;
         const sectionsByGrade = {
             '7': { salazar: 'Salazar', balunto: 'Balunto' },
             '8': { cuachon: 'Cuachon', diama: 'Diama' },
@@ -103,15 +121,16 @@
             '12': { humss: 'HUMSS', fcs: 'FCS', css: 'CSS' }
         };
         const legacyGrades = new Set(['7', '8', '9', '10']);
-        const sectionParam = new URLSearchParams(window.location.search).get('section');
-        let selectedSection = Object.hasOwn(sectionsByGrade['7'], sectionParam) || sectionParam === 'general'
-            ? sectionParam
-            : 'salazar';
-        let selectedMode = 'official';
+        const leaderboardGrade = document.getElementById('leaderboard-grade');
+        const leaderboardSubject = document.getElementById('leaderboard-subject');
         const leaderboardSection = document.getElementById('leaderboard-section');
         const leaderboardTerm = document.getElementById('leaderboard-term');
-        document.getElementById('term-back-link').href = `index.html?term=${selectedTerm}`;
+        const leaderboardMode = document.getElementById('leaderboard-mode');
+        const leaderboardContent = document.getElementById('leaderboard-content');
+        leaderboardGrade.value = selectedGrade;
         leaderboardTerm.value = String(selectedTerm);
+        leaderboardMode.value = selectedMode;
+
         function updateSectionOptions(preferredSection) {
             const sections = sectionsByGrade[selectedGrade];
             leaderboardSection.replaceChildren();
@@ -133,75 +152,123 @@
                 : Object.keys(sections)[0];
             leaderboardSection.value = selectedSection;
         }
-        updateSectionOptions(selectedSection);
-        leaderboardSection.addEventListener('change', () => {
-            selectedSection = leaderboardSection.value;
-            loadLeaderboard(selectedMode);
-        });
-        leaderboardTerm.addEventListener('change', () => {
-            selectedTerm = Number(leaderboardTerm.value);
-            loadLeaderboard(selectedMode);
-        });
 
-        function loadGrade(grade) {
-            selectedGrade = grade;
-            updateSectionOptions();
-            return loadLeaderboard(selectedMode);
+        function renderStatus(message, className) {
+            const status = document.createElement('p');
+            status.className = className;
+            status.textContent = message;
+            leaderboardContent.replaceChildren(status);
         }
 
-        async function loadLeaderboard(mode) {
-            selectedMode = mode;
-            const content = document.getElementById('leaderboard-content');
-            content.innerHTML = '<div class="loader"></div>';
+        function updateUrl() {
+            const url = new URL(window.location.href);
+            url.searchParams.set('grade', selectedGrade);
+            url.searchParams.set('section', selectedSection);
+            url.searchParams.set('term', String(selectedTerm));
+            url.searchParams.set('mode', selectedMode);
+            if (selectedSubjectCode) {
+                url.searchParams.set('subject', selectedSubjectCode);
+            } else {
+                url.searchParams.delete('subject');
+            }
+            window.history.replaceState(null, '', url);
+            document.getElementById('term-back-link').href = `index.html?term=${selectedTerm}`;
+        }
 
-            // Update tab styles
-            const btns = document.querySelectorAll('.tab-btn');
-            btns.forEach(btn => {
-                if (btn.getAttribute('data-grade') === selectedGrade) {
-                    btn.classList.add('active');
-                } else {
-                    btn.classList.remove('active');
-                }
-            });
-            document.querySelectorAll('.mode-btn').forEach(btn => {
-                btn.classList.toggle('active', btn.getAttribute('data-mode') === selectedMode);
-            });
+        async function loadSubjectOptions(preferredSubjectCode) {
+            const requestId = ++subjectRequestId;
+            leaderboardSubject.disabled = true;
+            leaderboardSubject.replaceChildren(new Option('Loading subjects…', ''));
 
-            // Local storage fallback for leaderboards
-            const key = "g" + selectedGrade + "_scores";
+            const { data, error } = await supabaseClient
+                .from('exam_subjects')
+                .select('subject_code, subject_name')
+                .eq('grade', selectedGrade)
+                .eq('is_active', true)
+                .order('sort_order')
+                .order('subject_name');
+            if (requestId !== subjectRequestId) return null;
+            if (error) throw error;
+
+            const subjects = (data || []).map(subject => ({
+                code: subject.subject_code,
+                name: subject.subject_name
+            }));
+            if (['11', '12'].includes(selectedGrade) &&
+                !subjects.some(subject => subject.code === 've')) {
+                subjects.push({ code: 've', name: 'Values Education (legacy)' });
+            }
+
+            leaderboardSubject.replaceChildren();
+            if (subjects.length === 0) {
+                selectedSubjectCode = '';
+                leaderboardSubject.appendChild(new Option('No subjects available', ''));
+                updateUrl();
+                return false;
+            }
+
+            subjects.forEach(subject => {
+                leaderboardSubject.appendChild(new Option(subject.name, subject.code));
+            });
+            selectedSubjectCode = subjects.some(subject => subject.code === preferredSubjectCode)
+                ? preferredSubjectCode
+                : subjects[0].code;
+            leaderboardSubject.value = selectedSubjectCode;
+            leaderboardSubject.disabled = false;
+            updateUrl();
+            return true;
+        }
+
+        async function loadLeaderboard() {
+            const requestId = ++leaderboardRequestId;
+            updateUrl();
+            leaderboardContent.innerHTML = '<div class="loader" role="status" aria-label="Loading leaderboard"></div>';
+            if (!selectedSubjectCode) {
+                renderStatus(`No subjects are available for Grade ${selectedGrade}.`, 'no-data');
+                return;
+            }
+
             let rawScores = [];
-            if (selectedSection === 'general' && selectedTerm === 1 && selectedMode === 'official') {
+            if (selectedSection === 'general' && selectedTerm === 1 &&
+                selectedMode === 'official' && selectedSubjectCode === 've') {
                 try {
-                    const raw = localStorage.getItem(key);
+                    const raw = localStorage.getItem(`g${selectedGrade}_scores`);
                     if (raw) {
                         const parsed = JSON.parse(raw);
                         if (Array.isArray(parsed)) rawScores = parsed;
                     }
-                } catch (e) {
-                    console.error("Error reading scores from local storage:", e);
+                } catch (error) {
+                    console.error('Error reading legacy scores from local storage:', error);
                 }
             }
 
-            const { data: remoteResults, error: remoteError } = await supabaseClient
-                .rpc('get_public_leaderboard', {
-                    p_grade: String(selectedGrade),
+            let remoteResults;
+            try {
+                const { data, error } = await supabaseClient.rpc('get_public_leaderboard', {
+                    p_grade: selectedGrade,
+                    p_subject_code: selectedSubjectCode,
                     p_section: selectedSection,
                     p_term: selectedTerm,
                     p_mode: selectedMode
                 });
-            if (remoteError) {
-                console.error("Error reading remote scores:", remoteError);
-            } else {
-                rawScores.push(...(remoteResults || []).map((result, index) => ({
-                    name: result.student_name,
-                    studentId: `remote-${index}`,
-                    score: result.score,
-                    total: result.total,
-                    datetime: result.submitted_at
-                })));
+                if (error) throw error;
+                remoteResults = data || [];
+            } catch (error) {
+                if (requestId !== leaderboardRequestId) return;
+                console.error('Error reading remote leaderboard:', error);
+                renderStatus('Unable to load scores for these filters. Please try again later.', 'leaderboard-error');
+                return;
             }
+            if (requestId !== leaderboardRequestId) return;
 
-            // Filter for best score per student
+            rawScores.push(...remoteResults.map((result, index) => ({
+                name: result.student_name,
+                studentId: `remote-${index}`,
+                score: result.score,
+                total: result.total,
+                datetime: result.submitted_at
+            })));
+
             const bestScoresMap = new Map();
             rawScores.forEach(s => {
                 const keyForStudent = s.studentId || s.name;
@@ -226,11 +293,10 @@
                 return new Date(a.datetime) - new Date(b.datetime);
             });
 
-            // Limit to top 10
             scores = scores.slice(0, 10);
             
-            if (!scores || scores.length === 0) {
-                content.innerHTML = '<p class="no-data">No scores recorded yet for this grade.</p>';
+            if (scores.length === 0) {
+                renderStatus('No scores found for the selected filters.', 'no-data');
                 return;
             }
 
@@ -270,7 +336,7 @@
             });
 
             html += '</tbody></table>';
-            content.innerHTML = html;
+            leaderboardContent.innerHTML = html;
         }
 
         function escapeHTML(value) {
@@ -283,8 +349,56 @@
             }[character]));
         }
 
-        // Load the official Grade 7 leaderboard by default.
-        document.addEventListener('DOMContentLoaded', () => loadLeaderboard('official'));
+        leaderboardGrade.addEventListener('change', async () => {
+            selectedGrade = leaderboardGrade.value;
+            leaderboardRequestId += 1;
+            updateSectionOptions(selectedSection);
+            try {
+                const loaded = await loadSubjectOptions(leaderboardSubject.value || requestedSubjectCode);
+                requestedSubjectCode = '';
+                if (loaded === null) return;
+                await loadLeaderboard();
+            } catch (error) {
+                console.error('Error loading subjects for the selected grade:', error);
+                leaderboardSubject.replaceChildren(new Option('Unable to load subjects', ''));
+                leaderboardSubject.disabled = true;
+                updateUrl();
+                renderStatus('Unable to load subjects for this grade. Please try again later.', 'leaderboard-error');
+            }
+        });
+        leaderboardSubject.addEventListener('change', () => {
+            selectedSubjectCode = leaderboardSubject.value;
+            loadLeaderboard();
+        });
+        leaderboardSection.addEventListener('change', () => {
+            selectedSection = leaderboardSection.value;
+            loadLeaderboard();
+        });
+        leaderboardTerm.addEventListener('change', () => {
+            selectedTerm = Number(leaderboardTerm.value);
+            loadLeaderboard();
+        });
+        leaderboardMode.addEventListener('change', () => {
+            selectedMode = leaderboardMode.value;
+            loadLeaderboard();
+        });
+
+        async function initializeLeaderboard() {
+            updateSectionOptions(selectedSection);
+            try {
+                const loaded = await loadSubjectOptions(selectedSubjectCode);
+                requestedSubjectCode = '';
+                if (loaded === null) return;
+                await loadLeaderboard();
+            } catch (error) {
+                console.error('Error loading leaderboard subjects:', error);
+                leaderboardSubject.replaceChildren(new Option('Unable to load subjects', ''));
+                leaderboardSubject.disabled = true;
+                renderStatus('Unable to load subjects. Please try again later.', 'leaderboard-error');
+            }
+        }
+
+        document.addEventListener('DOMContentLoaded', initializeLeaderboard);
     </script>
 </body>
 </html>
