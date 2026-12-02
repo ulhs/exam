@@ -112,13 +112,13 @@ const uiText = isTleExam ? {
     modePlaceholder: "Pumili ng mode ng pagsusulit",
     modeAriaLabel: "Mode ng pagsusulit",
     keyboardTip: "Ilagay ang Student ID Number at 8-digit na PIN. Sa unang pag-sign in, pumili ng bagong PIN.",
-    question: "Tanong",
+    question: "",
     score: "Puntos",
-    confirm: "Sigurado ka ba sa sagot mo sa Tanong #",
+    confirm: "Sigurado ka ba sa sagot mo sa #",
     recorded: "Naitala ang sagot.",
     correct: "Tama!",
     incorrect: "Hindi tama. Suriing mabuti ang mga pagpipilian at subukan ang susunod na tanong.",
-    next: "Susunod na Tanong",
+    next: "Susunod",
     finished: "Tapos na ang pagsagot mo sa ",
     selfCheckFinished: "Tapos na ang Self-Check para sa ",
     review: "Suriin ang mga Sagot",
@@ -538,7 +538,9 @@ function renderQuestion() {
         return;
     }
     const q = questions[current];
-    questionEl.textContent = uiText.question + " " + (current + 1) + ". " + q.q;
+    questionEl.textContent = uiText.question
+        ? uiText.question + " " + (current + 1) + ". " + q.q
+        : (current + 1) + ". " + q.q;
     optionsContainer.innerHTML = "";
     optionButtons = [];
 
