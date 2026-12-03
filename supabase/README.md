@@ -84,13 +84,29 @@ Do not release a term until both private files exist and pass a test submission.
 
 ### Item analysis rollout
 
-For an existing hosted project, first verify its target and migration history. Apply `supabase/migrations/20261202143500_item_analysis.sql` only after that review, then deploy the updated `submit-exam` and `exam-admin` functions and publish the dashboard. Do not apply a local baseline blindly to production.
+For an existing hosted project, first verify its exact target and migration history, and back up the database. Confirm that `supabase/migrations/20261202143500_item_analysis.sql` is already recorded; apply it only if it is genuinely pending and the hosted schema has been reviewed. Do not apply a local baseline blindly to production.
 
 New submissions store private, version-bound item snapshots. Existing result rows remain valid and can contribute to exam-level MPS, but cannot supply historical item difficulty, discrimination, or competency results. The admin report shows item-log coverage and excludes missing/incomplete item logs from item metrics.
 
 The teacher workspace provides the same aggregate metrics only for the selected exact teacher assignment (grade, subject, section, and term). Teachers select Official or Self-Check separately; they cannot read learner-linked item-response rows. This uses the existing item-response schema, so enabling it requires deploying `teacher-workspace` and publishing the teacher workspace page, not another database migration.
 
-The report uses configurable per-report starting values (30–80% item difficulty, D minimum 0.20, competency MPS threshold 75%, upper/lower groups targeting 27%, minimum group size 5). These are editable report settings, not DepEd-mandated thresholds. Boundary ties are included; discrimination is unavailable if tied groups overlap or either group is below the minimum. Each submitted attempt counts separately. Competency summaries require consistently tagged question objects; untagged items remain available for item-level analysis. CSV/Excel exports contain filtered aggregates and item metadata, not learner-linked answer rows.
+The report uses configurable per-report starting values (30–80% item difficulty, D minimum 0.20, competency MPS threshold 75%, upper/lower groups targeting 27%, minimum group size 5). These are editable local screening settings, not DepEd-mandated thresholds. Difficulty is correct responses divided by logged responses; higher values mean easier items. Discrimination is the upper-group proportion correct minus the lower-group proportion correct. MPS is the mean of submitted attempt percentage scores. Boundary ties are included; discrimination is unavailable if tied groups overlap or either group is below the minimum. Each submitted attempt counts separately. Competency summaries require consistently tagged question objects; untagged items remain available for item-level analysis. Negative discrimination prompts review of the answer key, ambiguity, and competency alignment before an item is revised. Reports and exports include the reason behind each item action and the available response counts. CSV/Excel exports contain filtered aggregates and item metadata, not learner-linked answer rows.
+
+### Teacher-uploaded TOS blueprints
+
+Teachers may generate an assignment-scoped JSON template containing the current question IDs, then upload a completed TOS blueprint only for their exact assigned grade, subject, section, and term. The template action returns no question text or answer keys. The Edge Function validates the uploaded blueprint against the current private exam question IDs and answer key, then stores it in the non-public `tos-private` bucket under the SHA-256 exam content version. A restrictive Storage RLS policy denies browser-role access to this bucket. A replacement exam version requires a matching new TOS; prior blueprints remain available for matching historical content versions.
+
+The blueprint identifies its approved source, defines source-provided cognitive-level labels, records each competency's planned item count and allocation by level, and maps each current question ID exactly once to a competency and level. The report compares planned counts/weights with mapped items and adds MPS evidence. No cognitive taxonomy or curriculum code is invented by the portal. Least-learned competency flags require at least 2 mapped items and 10 logged responses; these are local screening minimums, not DepEd standards. CSV/Excel exports include TOS alignment and item mappings without learner identifiers.
+
+### Teacher item-analysis follow-through history
+
+Teachers assigned to the exact class/term can append a decision to a complete logged item-analysis report: retain, revise, investigate the answer key, or reteach a competency. Each entry is separated by assignment, Official/Self-Check mode, exact exam content version, item or competency target, author, and timestamp. Notes are optional and limited to 1,000 characters; do not include student names or IDs.
+
+Entries are append-only for teachers. Other teachers assigned to that exact class/term and administrators can view them; admins can remove entries for retention or correction. There is no automatic expiration. The teacher report links decisions to the first later exam version after the decision and, when stable IDs remain, shows whether an item changed and its later difficulty/discrimination or the competency's later MPS. CSV/Excel exports include the decision history. Learner-linked item responses and answer keys are never included in the decision records.
+
+Supabase database backups do not include Storage object contents. These migrations add database and bucket-policy metadata without replacing exam or answer-key objects; if a full object-level restore point is required, back up private Storage files separately to an encrypted, access-restricted location outside this repository.
+
+For the TOS and decision-history enhancements, apply `supabase/migrations/20261203083000_teacher_tos_analysis.sql` first, then `supabase/migrations/20261203090000_teacher_item_analysis_decisions.sql`. Only after both migrations are applied, deploy the updated `submit-exam`, `teacher-workspace`, and `exam-admin` functions, then publish the updated dashboard and teacher workspace pages through the GitHub Pages workflow. The migrations are additive; verify the exact hosted project and migration history and obtain production approval before applying either migration.
 
 ## Student roster CSV
 
@@ -182,6 +198,38 @@ Question objects must have stable IDs and options. Add an optional `competency` 
 ```
 
 Use the same competency label for items assessing the same learning competency. Items without a competency label still appear in item-level analysis.
+
+Teacher-workspace TOS uploads use a separate JSON blueprint, not extra question fields. Cognitive-level names and competency codes come from the approved TOS source:
+
+```json
+{
+  "schemaVersion": 1,
+  "sourceTitle": "Approved school TOS title",
+  "sourceReference": "Optional filename or reference",
+  "cognitiveLevels": [
+    { "id": "level-a", "label": "Source-provided level A" },
+    { "id": "level-b", "label": "Source-provided level B" }
+  ],
+  "competencies": [
+    {
+      "id": "competency-a",
+      "code": "Optional source code",
+      "title": "Source competency title",
+      "plannedItemCount": 2,
+      "targetItemCounts": { "level-a": 1, "level-b": 1 }
+    }
+  ],
+  "itemMappings": [
+    {
+      "questionId": "exact-current-question-id",
+      "competencyId": "competency-a",
+      "cognitiveLevelId": "level-a"
+    }
+  ]
+}
+```
+
+Every competency must define a non-negative target count for every cognitive level, and those counts must sum to its planned item count. Map each current exam question ID once. Uploading a changed exam creates a new content version; upload a matching TOS for that version before comparing planned and actual distributions.
 
 Answer-key objects must map question IDs to zero-based option indexes:
 

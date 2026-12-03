@@ -145,6 +145,17 @@
         .analysis-version h3 { margin: 0 0 8px; color: #21333a; }
         .analysis-version h4 { margin: 18px 0 8px; color: #35474c; }
         .analysis-note { margin: 8px 0; color: #52636b; font-size: 0.88rem; }
+        .tos-approval-confirmation { display: flex; align-items: flex-start; gap: 8px; margin: 10px 0; font-size: 0.88rem; }
+        .tos-approval-confirmation input { flex: 0 0 auto; margin: 2px 0 0; }
+        .decision-history { min-width: 220px; }
+        .decision-history summary { color: #16594d; font-weight: 700; cursor: pointer; }
+        .decision-history-list { display: grid; gap: 8px; margin: 8px 0; }
+        .decision-history-entry { padding: 8px; border-left: 3px solid #9a5520; background: #fff8e7; white-space: normal; }
+        .decision-history-entry p { margin: 6px 0 0; white-space: normal; }
+        .decision-entry-form { display: grid; gap: 7px; min-width: 220px; margin-top: 9px; }
+        .decision-entry-form label { display: grid; gap: 4px; font-size: 0.8rem; font-weight: 650; }
+        .decision-entry-form select, .decision-entry-form textarea { box-sizing: border-box; width: 100%; padding: 7px; font: inherit; }
+        .decision-entry-form textarea { min-height: 58px; resize: vertical; }
         .roster-search-control { display: flex; gap: 7px; align-items: stretch; }
         .roster-search-control input { flex: 1; min-width: 0; }
         .clear-search-button { flex: 0 0 auto; min-height: 42px; padding: 8px 11px; border: 1px solid #9a5730; border-radius: 7px; background: #fff4e9; color: #542d17; font: inherit; font-size: 0.85rem; font-weight: 700; cursor: pointer; }
@@ -311,6 +322,31 @@
         </section>
         <section id="panel-item-analysis" class="workspace-panel" role="tabpanel" aria-labelledby="tab-item-analysis" tabindex="0" hidden>
             <p class="analysis-note">Analysis is limited to the selected assigned grade, subject, section, and term. Official and Self-Check attempts are analyzed separately; every submitted attempt counts.</p>
+            <details class="analysis-note">
+                <summary>How to interpret the measures and recommendations</summary>
+                <ul>
+                    <li><strong>Difficulty (p):</strong> correct responses ÷ logged responses × 100. A higher percentage means the item was easier for this group.</li>
+                    <li><strong>Discrimination (D):</strong> upper-group proportion correct minus lower-group proportion correct, from −1 to +1. Negative D means check the key, ambiguity, and competency alignment before changing the item.</li>
+                    <li><strong>MPS:</strong> the mean of submitted attempt percentages. Competency MPS uses logged responses to tagged items; item and response counts show the available evidence.</li>
+                    <li>Item and competency flags use the configurable thresholds below. These are local screening settings, not DepEd standards. Retain/revise/review suggestions support—not replace—teacher judgment.</li>
+                    <li>D is unavailable when cutoff ties make groups overlap or either group is below the minimum size. Missing/incomplete item logs are excluded from item measures; historical scores can still contribute to overall MPS.</li>
+                    <li>Record retain/revise/key-review decisions or competency reteaching follow-up against the exact exam version and assessment mode. Entries are append-only and visible to teachers assigned to this exact class/term and administrators. Notes must not contain student names or IDs; later versions show matching item or competency outcomes when available.</li>
+                </ul>
+            </details>
+            <section class="analysis-version" aria-labelledby="tos-upload-heading">
+                <h3 id="tos-upload-heading">Table of Specifications (TOS)</h3>
+                <p class="analysis-note">Upload the approved TOS for this exact assignment and current exam version. Replace the template placeholders and map every current question ID to a competency and cognitive-level label from the source; the portal assumes no taxonomy. Source approval is teacher-confirmed, not independently verified.</p>
+                <div class="workspace-actions">
+                    <button id="tos-template-button" class="btn g10" type="button" disabled>Download TOS JSON Template</button>
+                    <div class="form-group">
+                        <label for="tos-file">Approved TOS JSON</label>
+                        <input id="tos-file" type="file" accept=".json,application/json" disabled>
+                    </div>
+                    <button id="save-tos-button" class="btn g8" type="button" disabled>Validate and Save TOS</button>
+                </div>
+                <label class="tos-approval-confirmation"><input id="tos-approved-confirmation" type="checkbox" disabled> I confirm this TOS is approved for the selected grade, subject, section, and term.</label>
+                <p id="tos-status" class="workspace-message" role="status" aria-live="polite"></p>
+            </section>
             <div class="workspace-actions">
                 <fieldset class="results-mode-group">
                     <legend>Assessment mode</legend>
@@ -387,6 +423,6 @@
     <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
     <script src="https://cdn.sheetjs.com/xlsx-latest/package/dist/xlsx.full.min.js"></script>
     <script src="../assets/supabase-client.js?v=1.0.0"></script>
-    <script src="../assets/teacher-workspace.js?v=1.3.0"></script>
+    <script src="../assets/teacher-workspace.js?v=1.3.3"></script>
 </body>
 </html>

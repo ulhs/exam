@@ -1,5 +1,6 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { corsHeaders, jsonResponse } from "../_shared/cors.ts";
+import { examContentVersion } from "../_shared/exam-content-version.ts";
 import {
   examStoragePrefix,
   legacyExamPaths,
@@ -28,21 +29,6 @@ async function readJson(
   if (error) throw error;
   if (!data) throw new Error("Storage response did not include file content");
   return JSON.parse(await data.text());
-}
-
-async function contentVersion(
-  questions: unknown[],
-  answerKey: Record<string, unknown>,
-) {
-  const content = JSON.stringify({ questions, answerKey });
-  const digest = await crypto.subtle.digest(
-    "SHA-256",
-    new TextEncoder().encode(content),
-  );
-  return Array.from(
-    new Uint8Array(digest),
-    (byte) => byte.toString(16).padStart(2, "0"),
-  ).join("");
 }
 
 Deno.serve(async (request) => {
@@ -220,7 +206,7 @@ Deno.serve(async (request) => {
         p_user_id: user.id,
         p_score: score,
         p_total: questions.length,
-        p_content_version: await contentVersion(questions, answerKey),
+        p_content_version: await examContentVersion(questions, answerKey),
         p_item_responses: itemResponses,
       },
     );

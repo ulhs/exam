@@ -166,6 +166,7 @@ export async function buildItemAnalysis(
   }
 
   const attemptsByVersion = new Map<string, AnalysisAttempt[]>();
+  const timestampsByVersion = new Map<string, string[]>();
   for (const result of results) {
     const rows = rowsByResult.get(result.id) ?? [];
     if (rows.length !== result.total) continue;
@@ -206,16 +207,27 @@ export async function buildItemAnalysis(
     const versionAttempts = attemptsByVersion.get(contentVersion);
     if (versionAttempts) versionAttempts.push(attempt);
     else attemptsByVersion.set(contentVersion, [attempt]);
+    const versionTimestamps = timestampsByVersion.get(contentVersion);
+    if (versionTimestamps) versionTimestamps.push(result.submitted_at);
+    else timestampsByVersion.set(contentVersion, [result.submitted_at]);
   }
 
   const validLoggedResults = [...attemptsByVersion.values()]
     .reduce((count, attempts) => count + attempts.length, 0);
   const versions = [...attemptsByVersion.entries()].map((
     [version, attempts],
-  ) => ({
-    version,
-    ...analyzeItems(attempts, thresholds),
-  })).sort((a, b) => a.version.localeCompare(b.version));
+  ) => {
+    const timestamps = timestampsByVersion.get(version) ?? [];
+    timestamps.sort((a, b) => Date.parse(a) - Date.parse(b));
+    return {
+      version,
+      firstSubmittedAt: timestamps[0] ?? null,
+      lastSubmittedAt: timestamps.at(-1) ?? null,
+      ...analyzeItems(attempts, thresholds),
+    };
+  }).sort((a, b) =>
+    Date.parse(a.firstSubmittedAt ?? "") - Date.parse(b.firstSubmittedAt ?? "")
+  );
 
   const overallMps = results.length === 0
     ? null

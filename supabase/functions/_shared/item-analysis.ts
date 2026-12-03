@@ -44,6 +44,7 @@ export type ItemAnalysisReport = {
     discriminationStatus: string | null;
     leastLearned: boolean;
     action: "retain" | "revise" | "review";
+    actionReason: string;
     optionCounts: number[];
   }>;
   competencies: Array<{
@@ -143,15 +144,33 @@ export function analyzeItems(
         .length
     );
 
-    let action: "retain" | "revise" | "review" = "retain";
+    const actionReasons: string[] = [];
+    if (difficulty < thresholds.difficultyMin) {
+      actionReasons.push("Difficulty is below the local target range.");
+    } else if (difficulty > thresholds.difficultyMax) {
+      actionReasons.push("Difficulty is above the local target range.");
+    }
+    let action: "retain" | "revise" | "review";
     if (discrimination === null) {
       action = "review";
-    } else if (
-      discrimination < 0 || difficulty < thresholds.difficultyMin ||
-      difficulty > thresholds.difficultyMax ||
-      discrimination < thresholds.discriminationMin
-    ) {
+      actionReasons.push(
+        `Discrimination unavailable: ${discriminationStatus}.`,
+      );
+    } else if (discrimination < 0) {
+      action = "review";
+      actionReasons.push(
+        "Negative D: check the answer key, item ambiguity, and competency alignment.",
+      );
+    } else if (discrimination < thresholds.discriminationMin) {
       action = "revise";
+      actionReasons.push("D is below the local minimum.");
+    } else if (actionReasons.length > 0) {
+      action = "revise";
+    } else {
+      action = "retain";
+      actionReasons.push(
+        "No configured screening threshold was crossed; confirm content and competency alignment.",
+      );
     }
 
     return {
@@ -173,6 +192,7 @@ export function analyzeItems(
       discriminationStatus,
       leastLearned,
       action,
+      actionReason: actionReasons.join(" "),
       optionCounts,
     };
   }).sort((a, b) => a.questionId.localeCompare(b.questionId));

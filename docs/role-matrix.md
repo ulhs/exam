@@ -64,6 +64,9 @@ The teacher workspace may:
 - View assigned-class results.
 - Export assigned-class results.
 - View and export aggregate item-analysis reports for the exact assigned grade/subject/section/term, with Official and Self-Check analyzed separately.
+- Upload an approved TOS blueprint for the exact assignment through the server-authorized workspace. The blueprint is private, tied to the exact exam content version, and used only to compare planned and mapped item distributions.
+- Generate an assignment-scoped TOS template containing the current question IDs, without receiving question text or answer keys through that action.
+- Record append-only item decisions or competency reteaching follow-up for complete logged reports. Decisions are tied to the exact content version and Official/Self-Check mode; all teachers assigned to that exact class/term and administrators may view them. Teachers cannot edit or delete decision records.
 - Preview and upload questions and answer keys.
 - View upload history.
 - Roll back a prior upload only within assignment scope and when no blocking recent session exists.
@@ -75,6 +78,8 @@ The teacher workspace may not:
 - Directly reset a PIN.
 - Upload or view an exam outside assigned scope.
 - Read learner-linked item-response rows or analyze another assignment.
+- Read TOS objects directly from Storage or upload a TOS for an unassigned grade/subject/section/term.
+- Read or record decisions for an unassigned grade/subject/section/term, or edit/delete a saved decision.
 - View or modify other terms or sections.
 - Use a hidden frontend control as an authorization mechanism.
 
@@ -94,6 +99,7 @@ Administrators may:
 - Reset every active student's PIN in one selected named grade/section after reviewing the count and confirming the roster preview. This includes active students who do not yet have credentials.
 - Review and resolve or dismiss PIN reset requests.
 - Read and delete exam results.
+- Review teacher item-analysis decisions across assignments and delete entries for retention or correction. Administrators do not create or edit teacher decisions.
 - Manage quiz timer settings.
 - Manage private exam, answer-key, and export Storage objects.
 
@@ -163,6 +169,7 @@ The data boundary is grade, subject, section, and term.
 - Named section slugs are required for roster-backed Grades 11-12.
 - `general` is legacy compatibility only for Grades 7-10.
 - Teacher assignments are exact and must not imply neighboring sections or terms.
+- TOS blueprints are accessed through the Edge Function only; a restrictive Storage policy denies direct access by browser roles for the TOS bucket.
 
 ## RLS summary
 
@@ -172,6 +179,7 @@ The data boundary is grade, subject, section, and term.
 - `exam_sessions`: own student read and administrator read.
 - `exam_results`: own student read, public leaderboard only through RPC, and administrator read/delete.
 - `exam_result_items`: direct browser access revoked; server-side service role only.
+- `teacher_item_analysis_decisions`: direct browser access revoked; Edge Functions enforce exact teacher assignment access and administrator review/deletion.
 - `quiz_settings`: public read and administrator management.
 - Sensitive roster, credential, PIN, alias, reset, upload-history, and session internals: direct browser access revoked.
 

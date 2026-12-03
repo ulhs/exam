@@ -13,7 +13,17 @@ import {
   buildItemAnalysis,
   parseItemAnalysisThresholds,
 } from "../_shared/item-analysis-report.ts";
+import { examContentVersion } from "../_shared/exam-content-version.ts";
 import { getStudentRoster } from "../_shared/student-roster.ts";
+import {
+  analyzeTosBlueprint,
+  parseTosBlueprint,
+  type TosBlueprint,
+} from "../_shared/tos-blueprint.ts";
+import {
+  listItemAnalysisDecisions,
+  parseItemDecisionInput,
+} from "../_shared/item-analysis-decisions.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -31,6 +41,11 @@ type Question = {
   question: string;
   options: string[];
   competency?: string;
+};
+type ExamContent = {
+  questions: Question[];
+  answerKey: Record<string, unknown>;
+  contentVersion: string;
 };
 type UploadTarget = {
   bucket: string;
@@ -62,7 +77,10 @@ function validQuestions(value: unknown): value is Question[] {
   });
 }
 
-function validAnswerKey(value: unknown, questions: Question[]) {
+function validAnswerKey(
+  value: unknown,
+  questions: Question[],
+): value is Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const answerKey = value as Record<string, unknown>;
   const questionById = new Map(
@@ -75,6 +93,160 @@ function validAnswerKey(value: unknown, questions: Question[]) {
       (answerKey[id] as number) >= 0 &&
       (answerKey[id] as number) < questionById.get(id)!.options.length
     );
+}
+
+function examContentPath(
+  grade: string,
+  subjectCode: string,
+  section: string,
+  term: number,
+) {
+  return `${examStoragePrefix(grade, subjectCode, section)}/term${term}`;
+}
+
+function tosPath(
+  grade: string,
+  subjectCode: string,
+  section: string,
+  term: number,
+  contentVersion: string,
+) {
+  return `${
+    examContentPath(grade, subjectCode, section, term)
+  }/${contentVersion}/tos.json`;
+}
+
+async function readPrivateJson(bucket: string, path: string) {
+  const { data, error } = await adminClient.storage.from(bucket).download(path);
+  if (error?.statusCode === "404") return null;
+  if (error) throw error;
+  if (!data) throw new Error("Storage response did not include file content");
+  return JSON.parse(await data.text()) as unknown;
+}
+
+async function currentExamContent(
+  grade: string,
+  subjectCode: string,
+  section: string,
+  term: number,
+): Promise<ExamContent | null> {
+  const prefix = examContentPath(grade, subjectCode, section, term);
+  const [questionsValue, answerKeyValue] = await Promise.all([
+    readPrivateJson("exam-content-private", `${prefix}/questions.json`),
+    readPrivateJson("answer-keys-private", `${prefix}/answer-key.json`),
+  ]);
+  if (questionsValue === null || answerKeyValue === null) return null;
+  if (!validQuestions(questionsValue)) {
+    throw new Error("Current private questions file is invalid");
+  }
+  if (!validAnswerKey(answerKeyValue, questionsValue)) {
+    throw new Error("Current private answer key is invalid");
+  }
+  return {
+    questions: questionsValue,
+    answerKey: answerKeyValue,
+    contentVersion: await examContentVersion(questionsValue, answerKeyValue),
+  };
+}
+
+function storedTosBlueprint(
+  value: unknown,
+  expectedVersion: string,
+): TosBlueprint {
+  if (!value || typeof value !== "object" || Array.isArray(value)) {
+    throw new Error("Stored TOS blueprint is invalid");
+  }
+  const stored = value as Record<string, unknown>;
+  if (
+    stored.contentVersion !== expectedVersion ||
+    !Array.isArray(stored.itemMappings) ||
+    !stored.itemMappings.every((mapping) =>
+      mapping && typeof mapping === "object" &&
+      typeof (mapping as Record<string, unknown>).questionId === "string"
+    )
+  ) {
+    throw new Error("Stored TOS blueprint does not match its exam version");
+  }
+  const questionIds = stored.itemMappings.map((mapping) =>
+    (mapping as Record<string, string>).questionId
+  );
+  const parsed = parseTosBlueprint(stored, questionIds);
+  if ("error" in parsed) throw new Error(parsed.error);
+  return parsed.blueprint;
+}
+
+async function currentTosReport(
+  grade: string,
+  subjectCode: string,
+  section: string,
+  term: number,
+  contentVersion: string,
+  competencyMpsMin: number,
+  items: Awaited<
+    ReturnType<typeof buildItemAnalysis>
+  >["versions"][number]["items"],
+) {
+  const stored = await readPrivateJson(
+    "tos-private",
+    tosPath(grade, subjectCode, section, term, contentVersion),
+  );
+  if (stored === null) return null;
+  const blueprint = storedTosBlueprint(stored, contentVersion);
+  return analyzeTosBlueprint(blueprint, items, competencyMpsMin);
+}
+
+async function findDecisionTargetLabel(
+  grade: string,
+  subjectCode: string,
+  section: string,
+  term: number,
+  assessmentMode: string,
+  contentVersion: string,
+  targetType: "item" | "competency",
+  targetId: string,
+) {
+  const parsedThresholds = parseItemAnalysisThresholds({});
+  if ("error" in parsedThresholds) {
+    throw new Error(parsedThresholds.error);
+  }
+  const report = await buildItemAnalysis(
+    adminClient,
+    grade,
+    subjectCode,
+    section,
+    term,
+    assessmentMode,
+    parsedThresholds.thresholds,
+  );
+  const version = report.versions.find((item) =>
+    item.version === contentVersion
+  );
+  if (!version) return null;
+
+  if (targetType === "item") {
+    const item = version.items.find((entry) => entry.questionId === targetId);
+    return item?.questionId ?? null;
+  }
+
+  if (targetId.startsWith("topic:")) {
+    const name = targetId.slice("topic:".length);
+    return version.competencies.find((entry) => entry.name === name)?.name ??
+      null;
+  }
+  if (targetId.startsWith("tos:")) {
+    const tos = await currentTosReport(
+      grade,
+      subjectCode,
+      section,
+      term,
+      contentVersion,
+      parsedThresholds.thresholds.competencyMpsMin,
+      version.items,
+    );
+    return tos?.competencies.find((entry) => `tos:${entry.id}` === targetId)
+      ?.title ?? null;
+  }
+  return null;
 }
 
 async function isAdmin(userId: string) {
@@ -358,7 +530,8 @@ Deno.serve(async (request) => {
 
     if (
       body.action === "results" || body.action === "item-analysis" ||
-      body.action === "roster" ||
+      body.action === "save-tos" || body.action === "tos-template" ||
+      body.action === "save-item-decision" || body.action === "roster" ||
       body.action === "history" ||
       body.action === "request-pin-reset" || body.action === "rollback"
     ) {
@@ -386,6 +559,86 @@ Deno.serve(async (request) => {
         }, 403);
       }
 
+      if (body.action === "save-item-decision") {
+        if (
+          !await hasAssignment(
+            user.id,
+            assignmentGrade,
+            assignmentSubject,
+            assignmentSection,
+            assignmentTerm,
+          )
+        ) {
+          return jsonResponse({
+            error:
+              "Only a teacher assigned to this class and term can record a decision",
+          }, 403);
+        }
+        if (!["official", "self-check"].includes(String(body.mode))) {
+          return jsonResponse({
+            error: "Choose Official or Self-Check mode",
+          }, 400);
+        }
+        const parsed = parseItemDecisionInput(body);
+        if ("error" in parsed) {
+          return jsonResponse({ error: parsed.error }, 400);
+        }
+        const targetLabel = await findDecisionTargetLabel(
+          assignmentGrade,
+          assignmentSubject,
+          assignmentSection,
+          assignmentTerm,
+          String(body.mode),
+          parsed.input.contentVersion,
+          parsed.input.targetType,
+          parsed.input.targetId,
+        );
+        if (!targetLabel) {
+          return jsonResponse({
+            error:
+              "The decision target is not part of a complete logged exam version for this assignment",
+          }, 404);
+        }
+        const { data, error } = await adminClient.from(
+          "teacher_item_analysis_decisions",
+        ).insert({
+          grade: assignmentGrade,
+          subject_code: assignmentSubject,
+          section: assignmentSection,
+          term: assignmentTerm,
+          assessment_mode: String(body.mode),
+          content_version: parsed.input.contentVersion,
+          target_type: parsed.input.targetType,
+          target_id: parsed.input.targetId,
+          target_label: targetLabel,
+          decision: parsed.input.decision,
+          note: parsed.input.note,
+          created_by: user.id,
+        }).select(
+          "id, grade, subject_code, section, term, assessment_mode, content_version, target_type, target_id, target_label, decision, note, created_by, created_at",
+        ).single();
+        if (error) throw error;
+        return jsonResponse({ decision: data });
+      }
+
+      if (body.action === "tos-template") {
+        const content = await currentExamContent(
+          assignmentGrade,
+          assignmentSubject,
+          assignmentSection,
+          assignmentTerm,
+        );
+        if (!content) {
+          return jsonResponse({
+            error:
+              "Upload the current questions and answer key before creating a TOS template",
+          }, 409);
+        }
+        return jsonResponse({
+          questionIds: content.questions.map((question) => question.id),
+        });
+      }
+
       if (body.action === "item-analysis") {
         if (!["official", "self-check"].includes(String(body.mode))) {
           return jsonResponse({
@@ -405,7 +658,123 @@ Deno.serve(async (request) => {
           String(body.mode),
           parsedThresholds.thresholds,
         );
-        return jsonResponse(report);
+        const versions = [];
+        for (let offset = 0; offset < report.versions.length; offset += 10) {
+          const batch = report.versions.slice(offset, offset + 10);
+          versions.push(
+            ...await Promise.all(batch.map(async (version) => ({
+              ...version,
+              tos: await currentTosReport(
+                assignmentGrade,
+                assignmentSubject,
+                assignmentSection,
+                assignmentTerm,
+                version.version,
+                parsedThresholds.thresholds.competencyMpsMin,
+                version.items,
+              ),
+            }))),
+          );
+        }
+        const activeContent = await currentExamContent(
+          assignmentGrade,
+          assignmentSubject,
+          assignmentSection,
+          assignmentTerm,
+        );
+        const currentVersion = activeContent?.contentVersion ?? null;
+        const currentVersionAnalysis = versions.find((version) =>
+          version.version === currentVersion
+        );
+        const activeBlueprint = activeContent && currentVersionAnalysis
+          ? currentVersionAnalysis.tos
+          : activeContent
+          ? await currentTosReport(
+            assignmentGrade,
+            assignmentSubject,
+            assignmentSection,
+            assignmentTerm,
+            activeContent.contentVersion,
+            parsedThresholds.thresholds.competencyMpsMin,
+            [],
+          )
+          : null;
+        const currentTos = activeContent
+          ? {
+            contentVersion: activeContent.contentVersion,
+            blueprint: activeBlueprint,
+          }
+          : null;
+        const decisions = await listItemAnalysisDecisions(adminClient, {
+          grade: assignmentGrade,
+          subjectCode: assignmentSubject,
+          section: assignmentSection,
+          term: assignmentTerm,
+          assessmentMode: String(body.mode),
+        });
+        return jsonResponse({ ...report, versions, currentTos, decisions });
+      }
+
+      if (body.action === "save-tos") {
+        if (body.approvedSourceConfirmed !== true) {
+          return jsonResponse({
+            error: "Confirm that the TOS is approved for this assignment",
+          }, 400);
+        }
+        const payloadBytes =
+          encoder.encode(JSON.stringify(body.tos)).byteLength;
+        if (payloadBytes > maxPayloadBytes) {
+          return jsonResponse({
+            error: "TOS upload is too large; keep it under 1.5 MB",
+          }, 413);
+        }
+        const content = await currentExamContent(
+          assignmentGrade,
+          assignmentSubject,
+          assignmentSection,
+          assignmentTerm,
+        );
+        if (!content) {
+          return jsonResponse({
+            error: "Upload the current questions and answer key before the TOS",
+          }, 409);
+        }
+        const parsed = parseTosBlueprint(
+          body.tos,
+          content.questions.map((question) => question.id),
+        );
+        if ("error" in parsed) {
+          return jsonResponse({ error: parsed.error }, 400);
+        }
+        const storedBlueprint = {
+          ...parsed.blueprint,
+          contentVersion: content.contentVersion,
+          approvedSourceConfirmed: true,
+        };
+        const { error } = await adminClient.storage.from("tos-private").upload(
+          tosPath(
+            assignmentGrade,
+            assignmentSubject,
+            assignmentSection,
+            assignmentTerm,
+            content.contentVersion,
+          ),
+          new Blob([`${JSON.stringify(storedBlueprint, null, 2)}\n`], {
+            type: "application/json",
+          }),
+          { upsert: true, contentType: "application/json" },
+        );
+        if (error) throw error;
+        return jsonResponse({
+          ok: true,
+          contentVersion: content.contentVersion,
+          sourceTitle: parsed.blueprint.sourceTitle,
+          plannedItemCount: parsed.blueprint.competencies.reduce(
+            (sum, competency) => sum + competency.plannedItemCount,
+            0,
+          ),
+          mappedItemCount: parsed.blueprint.itemMappings.length,
+        });
       }
 
       if (body.action === "results") {
@@ -723,7 +1092,8 @@ Deno.serve(async (request) => {
   } catch (error) {
     console.error("teacher-workspace failed", error);
     if (
-      body.action === "item-analysis" && error instanceof Error &&
+      ["item-analysis", "save-item-decision"].includes(String(body.action)) &&
+      error instanceof Error &&
       error.message.startsWith("Too many ")
     ) {
       return jsonResponse({ error: error.message }, 413);
@@ -731,6 +1101,10 @@ Deno.serve(async (request) => {
     return jsonResponse({
       error: body.action === "item-analysis"
         ? "Item analysis could not be calculated"
+        : body.action === "save-tos"
+        ? "TOS upload could not be completed"
+        : body.action === "save-item-decision"
+        ? "Teacher decision could not be saved"
         : "Upload could not be completed",
     }, 500);
   }

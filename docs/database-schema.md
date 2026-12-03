@@ -216,6 +216,19 @@ Key fields:
 
 The table has RLS enabled and all direct `anon`/`authenticated` privileges revoked. Only service-role Edge Function and RPC workflows can write or read these rows. The admin report returns aggregates, not learner-linked response rows. Deleting a result cascades to its item snapshots.
 
+### `public.teacher_item_analysis_decisions`
+
+Append-only teacher follow-through records tied to an exact assignment, assessment mode, content version, and item or competency.
+
+Key fields:
+
+- Assignment scope: `grade`, `subject_code`, `section`, and `term`
+- `assessment_mode` and SHA-256 `content_version`
+- `target_type`, `target_id`, and a label snapshot
+- Decision (`retain`, `revise`, `investigate_key`, or `reteach_competency`), optional note, author UUID, and timestamp
+
+The author UUID intentionally has no foreign key so attribution remains in the history if an Auth account is removed. RLS is enabled and all direct browser-role privileges are revoked. Edge Functions enforce exact assignment access for teacher reads/writes; admins can read and remove records for retention or correction. Teachers cannot edit or delete entries. Notes must not contain student identifiers. Reports compare later versions by stable item or competency identifiers when data is available.
+
 ### `public.quiz_settings`
 
 Singleton row with `id = 1`.
@@ -228,6 +241,7 @@ Fields include `timer_enabled`, `duration_minutes`, `warning_minutes`, and `upda
 - Insert/update triggers reject conflicting legacy/canonical IDs.
 - `exam_results.session_id` is unique and references `(exam_sessions.id, exam_sessions.user_id)`.
 - `exam_result_items.result_id` references `exam_results(id)` with cascade delete; its composite primary key prevents duplicate question rows for a result.
+- Decision records retain their assignment, version, mode, and author snapshot without depending on result-row or Auth-user foreign keys.
 - Subject assignments and exam partitions reference `exam_subjects(grade, subject_code)`.
 - Teacher assignments, sessions, results, and upload history are scoped by grade/subject/section/term. Item rows retain the exact question snapshot and content version used at submission.
 
@@ -273,6 +287,7 @@ RLS is enabled for the portal tables.
 - Anonymous users cannot directly read rosters, credentials, sessions, results, or private PIN tables.
 - RLS policies restrict students to their own session/result rows and administrators to all rows.
 - `exam_result_items` has no browser-role grants or read policies; administrators receive scoped aggregate reports through the admin-authorized `exam-admin` Edge Function, and teachers receive them only for an exact assigned grade/subject/section/term through `teacher-workspace`.
+- `teacher_item_analysis_decisions` has no browser-role grants or read policies. Teachers read and append records only within an exact assignment; administrators can review and delete records through `exam-admin`.
 - Administrators read all sessions/results and manage subjects, quiz settings, and assignments.
 - Teacher assignments can be read by their own user.
 - Sensitive tables have direct grants revoked from browser roles and granted to `service_role`.
@@ -290,11 +305,18 @@ Private buckets:
 | `exam-content-private` | Question JSON |
 | `answer-keys-private` | Answer-key JSON |
 | `exports-private` | Private result/export objects |
+| `tos-private` | Teacher-uploaded TOS blueprints keyed to an exact exam content version |
+
+Storage RLS applies a restrictive deny policy to `anon` and `authenticated` for `tos-private`, so broad policies for other buckets cannot accidentally grant access. Teachers upload through the authenticated `teacher-workspace` Edge Function, which enforces the exact assignment and stores the blueprint with the service role. Students and public pages cannot read the bucket.
 
 Canonical question/answer paths use:
 
 - `exam-content-private/grade<grade>/<subject>/<section>/term<term>/questions.json`
 - `answer-keys-private/grade<grade>/<subject>/<section>/term<term>/answer-key.json`
+
+TOS blueprints are stored under the matching assignment and SHA-256 exam content version:
+
+- `tos-private/grade<grade>/<subject>/<section>/term<term>/<content-version>/tos.json`
 
 For a sectionless legacy Grade 7-10 exam, omit the section:
 
@@ -311,7 +333,7 @@ Teacher upload history stores prior private objects under `_history/` paths. Sto
 - `self-check`: verifies the student and loads questions/answer indexes for practice; stores the attempt as `self-check`.
 - `submit-exam`: validates the session and answers, loads private content, calculates the score server-side, fingerprints the exact exam version, and calls the atomic result/item RPC.
 - `exam-admin`: administrators manage subjects, assignments, rosters, PINs, reset requests, and reports, including item analysis aggregated server-side by term, grade, subject, section, mode, and content version.
-- `teacher-workspace`: exact-assignment roster views, results, aggregate item analysis, uploads, history, and rollbacks. Item-analysis responses omit learner-linked rows and keep Official and Self-Check modes separate.
+- `teacher-workspace`: exact-assignment roster views, results, aggregate item analysis, uploads, history, rollbacks, and TOS blueprint uploads. TOS uploads are validated against the current question IDs, stored privately against the current content version, and returned only as aggregate/item-mapped reports for the authorized assignment. Item-analysis responses omit learner-linked rows and keep Official and Self-Check modes separate.
 
 The browser never calculates official grades from private answer keys.
 

@@ -686,7 +686,17 @@
             <section id="panel-item-analysis" class="dashboard-panel" role="tabpanel" aria-labelledby="tab-item-analysis" hidden>
                 <section class="analysis-card">
                     <h2>Classroom Item Analysis</h2>
-                    <p class="analysis-note">Official and Self-Check attempts are analyzed separately; each submitted attempt counts separately. The editable thresholds below apply to this report only and are not DepEd-mandated cutoffs. Legacy results without saved item responses contribute to overall MPS only.</p>
+                    <p class="analysis-note">Official and Self-Check attempts are analyzed separately; each submitted attempt counts separately. The editable thresholds below apply to this report only and are not DepEd-mandated cutoffs. Legacy results without saved item responses contribute to overall MPS only. Administrators can review teacher decision history and remove entries for retention or correction.</p>
+                    <details class="analysis-note">
+                        <summary>How to interpret the measures and recommendations</summary>
+                        <ul>
+                            <li><strong>Difficulty (p):</strong> correct responses ÷ logged responses × 100. A higher percentage means the item was easier for this group.</li>
+                            <li><strong>Discrimination (D):</strong> upper-group proportion correct minus lower-group proportion correct. D ranges from −1 to +1; a negative value calls for checking the key, ambiguity, and competency alignment before changing the item.</li>
+                            <li><strong>MPS:</strong> the mean of submitted attempt percentages. Competency MPS uses logged responses to items tagged with that competency; the report shows its item and response counts.</li>
+                            <li>Item flags use the configured difficulty minimum; competency flags use the configured MPS minimum. These are local screening settings, not DepEd standards. Retain/revise/review suggestions are prompts for professional judgment, not automatic decisions.</li>
+                            <li>D is unavailable when upper/lower groups overlap because of cutoff ties or either group is below the configured minimum. Missing or incomplete item logs are excluded from item measures; historical scores can still contribute to overall MPS.</li>
+                        </ul>
+                    </details>
                     <div class="analysis-filters">
                         <div class="form-group">
                             <label for="analysis-term">Term</label>
@@ -1008,6 +1018,98 @@
             itemAnalysisSummary.appendChild(card);
         }
 
+        function decisionActionLabel(decision) {
+            return {
+                retain: 'Retain',
+                revise: 'Revise',
+                investigate_key: 'Investigate answer key',
+                reteach_competency: 'Reteach competency'
+            }[decision] || decision;
+        }
+
+        async function deleteItemAnalysisDecision(decision, button) {
+            const label = `${decisionActionLabel(decision.decision)} · ${decision.target_label}`;
+            if (!confirm(`Permanently remove this teacher decision?\n\n${label}\n\nThis cannot be undone.`)) return;
+            button.disabled = true;
+            try {
+                await invokeSupabaseFunction('exam-admin', {
+                    action: 'delete-item-decision',
+                    decisionId: decision.id
+                });
+                await runItemAnalysis();
+                if (latestItemAnalysis) {
+                    itemAnalysisStatus.textContent = 'Decision entry deleted.';
+                    itemAnalysisStatus.style.color = '#18794e';
+                }
+            } catch (error) {
+                button.disabled = false;
+                itemAnalysisStatus.textContent = error.message || 'Could not delete the decision entry.';
+                itemAnalysisStatus.style.color = '#e74c3c';
+            }
+        }
+
+        function renderTeacherDecisionHistory(report) {
+            const section = document.createElement('section');
+            section.className = 'analysis-card';
+            const heading = document.createElement('h3');
+            const decisions = report.decisions || [];
+            heading.textContent = `Teacher decision history · ${decisions.length} entr${decisions.length === 1 ? 'y' : 'ies'}`;
+            section.appendChild(heading);
+            const guidance = document.createElement('p');
+            guidance.className = 'analysis-note';
+            guidance.textContent = 'Entries are append-only for teachers. This administrator view can permanently remove an entry; notes are shown as recorded and should not contain student identifiers.';
+            section.appendChild(guidance);
+            if (!decisions.length) {
+                const empty = document.createElement('p');
+                empty.className = 'analysis-note';
+                empty.textContent = 'No teacher decisions match these filters.';
+                section.appendChild(empty);
+                itemAnalysisReports.appendChild(section);
+                return;
+            }
+            const table = document.createElement('table');
+            table.className = 'analysis-table';
+            const thead = document.createElement('thead');
+            const headerRow = document.createElement('tr');
+            ['Section', 'Content version', 'Target', 'Decision', 'Note / follow-up', 'Recorded by account', 'Date', 'Admin action'].forEach(label =>
+                headerRow.appendChild(createAnalysisCell(label, 'th'))
+            );
+            thead.appendChild(headerRow);
+            table.appendChild(thead);
+            const tbody = document.createElement('tbody');
+            decisions.forEach(decision => {
+                const row = document.createElement('tr');
+                [
+                    decision.section,
+                    decision.content_version,
+                    `${decision.target_type}: ${decision.target_label}`,
+                    decisionActionLabel(decision.decision),
+                    decision.note || '',
+                    decision.created_by,
+                    Number.isNaN(Date.parse(decision.created_at))
+                        ? decision.created_at
+                        : new Date(decision.created_at).toLocaleString()
+                ].forEach(value => row.appendChild(createAnalysisCell(value)));
+                const actionCell = document.createElement('td');
+                const deleteButton = document.createElement('button');
+                deleteButton.type = 'button';
+                deleteButton.className = 'btn g10';
+                deleteButton.textContent = 'Delete';
+                deleteButton.addEventListener('click', () => {
+                    void deleteItemAnalysisDecision(decision, deleteButton);
+                });
+                actionCell.appendChild(deleteButton);
+                row.appendChild(actionCell);
+                tbody.appendChild(row);
+            });
+            table.appendChild(tbody);
+            const wrap = document.createElement('div');
+            wrap.className = 'analysis-table-container';
+            wrap.appendChild(table);
+            section.appendChild(wrap);
+            itemAnalysisReports.appendChild(section);
+        }
+
         function renderItemAnalysis(report) {
             itemAnalysisSummary.replaceChildren();
             itemAnalysisReports.replaceChildren();
@@ -1022,6 +1124,7 @@
                 note.textContent = 'Per-item statistics use only complete item logs. Earlier results and incomplete logs are excluded from difficulty and discrimination; their scores may still contribute to overall MPS.';
                 itemAnalysisReports.appendChild(note);
             }
+            renderTeacherDecisionHistory(report);
             if (report.resultCount === 0) {
                 const note = document.createElement('p');
                 note.className = 'analysis-note';
@@ -1091,13 +1194,14 @@
                         `${item.omittedCount} (${item.omitRate.toFixed(1)}%)`,
                         optionCounts,
                         item.leastLearned ? 'Least learned' : '',
-                        item.action
+                        item.action,
+                        item.actionReason
                     ];
                 });
                 const itemContainer = document.createElement('div');
                 itemContainer.className = 'analysis-table-container';
                 itemContainer.appendChild(createAnalysisTable(
-                    ['Item ID', 'Competency/topic', 'Question', 'Correct / difficulty', 'Upper correct', 'Lower correct', 'D', 'Omitted', 'Option counts', 'Flag', 'Action'],
+                    ['Item ID', 'Competency/topic', 'Question', 'Correct / difficulty', 'Upper correct', 'Lower correct', 'D', 'Omitted', 'Option counts', 'Flag', 'Action', 'Reason / next check'],
                     itemRows
                 ));
                 card.appendChild(itemContainer);
@@ -1136,7 +1240,7 @@
                 renderItemAnalysis(latestItemAnalysis);
                 exportItemAnalysisCsvBtn.disabled = false;
                 exportItemAnalysisXlsxBtn.disabled = false;
-                itemAnalysisStatus.textContent = 'Analysis complete. Retain/revise suggestions are decision aids; review item content and answer keys before acting.';
+                itemAnalysisStatus.textContent = 'Analysis complete. Retain/revise/review suggestions are decision aids; check negative-D items for key or ambiguity issues before acting.';
                 itemAnalysisStatus.style.color = '#18794e';
             } catch (error) {
                 latestItemAnalysis = null;
@@ -1161,7 +1265,9 @@
                 `D minimum ${report.thresholds.discriminationMin}`,
                 `Competency MPS minimum ${report.thresholds.competencyMpsMin}%`,
                 `Upper/lower groups ${report.upperLowerGroupPercent}%`,
-                `Minimum group size ${report.thresholds.groupSizeMin}`
+                `Minimum group size ${report.thresholds.groupSizeMin}`,
+                'Cutoff ties included; D unavailable for overlapping or undersized groups',
+                'Configurable local screening settings; not DepEd-mandated cutoffs'
             ].join('; ');
             const common = {
                 Grade: filters.grade,
@@ -1202,7 +1308,8 @@
                     'Omission rate (%)': item.omitRate.toFixed(2),
                     'Option counts': analysisOptionDistribution(item),
                     Flag: item.leastLearned ? 'Least learned' : '',
-                    Action: item.action
+                    Action: item.action,
+                    'Action reason': item.actionReason
                 }));
                 version.competencies.forEach(competency => rows.push({
                     'Record type': 'Competency',
@@ -1219,6 +1326,20 @@
                     Action: competency.leastLearned ? 'Review teaching plan' : ''
                 }));
             });
+            (report.decisions || []).forEach(decision => rows.push({
+                'Record type': 'Teacher decision',
+                ...common,
+                Section: decision.section,
+                Mode: decision.assessment_mode,
+                'Content version': decision.content_version,
+                'Decision scope': decision.target_type,
+                'Decision target': decision.target_label,
+                'Decision ID': decision.id,
+                'Teacher decision': decisionActionLabel(decision.decision),
+                'Decision note / follow-up': decision.note || '',
+                'Recorded by account': decision.created_by,
+                'Decision date': decision.created_at
+            }));
             return rows;
         }
 
@@ -1242,7 +1363,9 @@
                 'Item ID', 'Competency/topic', 'Question', 'Correct count', 'Response count',
                 'Difficulty (%)', 'Upper correct', 'Upper group size', 'Lower correct',
                 'Lower group size', 'Discrimination index', 'Omissions', 'Omission rate (%)',
-                'Option counts', 'Flag', 'Items in competency', 'Competency MPS (%)', 'Action', 'Report thresholds'
+                'Option counts', 'Flag', 'Items in competency', 'Competency MPS (%)', 'Action', 'Action reason', 'Report thresholds',
+                'Decision scope', 'Decision target', 'Decision ID', 'Teacher decision',
+                'Decision note / follow-up', 'Recorded by account', 'Decision date'
             ];
             const csv = [
                 headers.map(spreadsheetSafeCsvCell).join(','),
@@ -1273,6 +1396,11 @@
                 { Metric: 'Complete item-log coverage (%)', Value: report.coveragePercentage.toFixed(2) },
                 { Metric: 'Attempts without item logs', Value: report.unloggedResults },
                 { Metric: 'Upper/lower group split (%)', Value: report.upperLowerGroupPercent },
+                { Metric: 'Discrimination tie handling', Value: 'Cutoff ties included; D unavailable for overlapping or undersized groups' },
+                { Metric: 'Difficulty formula', Value: 'Correct responses / logged item responses x 100; higher means easier' },
+                { Metric: 'Discrimination formula', Value: 'Upper-group proportion correct minus lower-group proportion correct' },
+                { Metric: 'MPS formula', Value: 'Mean of submitted attempt percentage scores' },
+                { Metric: 'Threshold status', Value: 'Configurable local screening settings; not DepEd-mandated cutoffs' },
                 { Metric: 'Difficulty range (%)', Value: `${report.thresholds.difficultyMin}-${report.thresholds.difficultyMax}` },
                 { Metric: 'Minimum discrimination index', Value: report.thresholds.discriminationMin },
                 { Metric: 'Least-learned competency MPS (%)', Value: report.thresholds.competencyMpsMin },
@@ -1298,7 +1426,8 @@
                     'Omission rate (%)': Number(item.omitRate.toFixed(2)),
                     'Option counts': analysisOptionDistribution(item),
                     Flag: item.leastLearned ? 'Least learned' : '',
-                    Action: item.action
+                    Action: item.action,
+                    'Action reason': item.actionReason
                 }));
                 const competencyRows = version.competencies.map(item => ({
                     'Competency/topic': item.name,
@@ -1313,6 +1442,26 @@
                     XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(competencyRows), `Competencies ${suffix}`);
                 }
             });
+            if (report.decisions?.length) {
+                const decisionRows = report.decisions.map(decision => ({
+                    Section: decision.section,
+                    Term: decision.term,
+                    Mode: decision.assessment_mode,
+                    'Content version': decision.content_version,
+                    'Target type': decision.target_type,
+                    Target: decision.target_label,
+                    Decision: decisionActionLabel(decision.decision),
+                    Note: decision.note || '',
+                    'Recorded by account': decision.created_by,
+                    'Recorded at': decision.created_at
+                })).map(row => Object.fromEntries(
+                    Object.entries(row).map(([key, value]) => {
+                        if (typeof value !== 'string') return [key, value];
+                        return [key, /^[=+\-@\t\r]/.test(value) ? `'${value}` : value];
+                    })
+                ));
+                XLSX.utils.book_append_sheet(workbook, XLSX.utils.json_to_sheet(decisionRows), 'Decision History');
+            }
             XLSX.writeFile(workbook, `${itemAnalysisFilePrefix(report)}.xlsx`);
         }
 

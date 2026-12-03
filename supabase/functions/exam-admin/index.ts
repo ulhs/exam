@@ -18,6 +18,7 @@ import {
   buildItemAnalysis,
   parseItemAnalysisThresholds,
 } from "../_shared/item-analysis-report.ts";
+import { listItemAnalysisDecisions } from "../_shared/item-analysis-decisions.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const anonKey = Deno.env.get("SUPABASE_ANON_KEY")!;
@@ -272,10 +273,36 @@ Deno.serve(async (request) => {
         String(body.assessmentMode),
         parsedThresholds.thresholds,
       );
+      const decisions = await listItemAnalysisDecisions(adminClient, {
+        grade: body.grade,
+        subjectCode: body.subjectCode,
+        section: body.section,
+        term: body.term,
+        assessmentMode: String(body.assessmentMode),
+      });
       return jsonResponse({
         ...report,
         subjectName: subject.subject_name,
+        decisions,
       });
+    }
+
+    if (body.action === "delete-item-decision") {
+      if (
+        typeof body.decisionId !== "string" ||
+        !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+          .test(body.decisionId)
+      ) {
+        return jsonResponse({ error: "Choose a valid decision entry" }, 400);
+      }
+      const { data, error } = await adminClient.from(
+        "teacher_item_analysis_decisions",
+      ).delete().eq("id", body.decisionId).select("id").maybeSingle();
+      if (error) throw error;
+      if (!data) {
+        return jsonResponse({ error: "Decision entry was not found" }, 404);
+      }
+      return jsonResponse({ deleted: true });
     }
 
     if (body.action === "roster") {
@@ -840,7 +867,7 @@ Deno.serve(async (request) => {
       }, 500);
     }
     if (
-      action === "item-analysis" && error instanceof Error &&
+      ["item-analysis"].includes(action) && error instanceof Error &&
       error.message.startsWith("Too many ")
     ) {
       return jsonResponse({ error: error.message }, 413);
