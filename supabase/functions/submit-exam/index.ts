@@ -5,6 +5,7 @@ import {
   examStoragePrefix,
   legacyExamPaths,
 } from "../_shared/exam-sections.ts";
+import { hasCompleteAnswerSet } from "../_shared/exam-submission.ts";
 
 const supabaseUrl = Deno.env.get("SUPABASE_URL")!;
 const serviceRoleKey = Deno.env.get("EXAM_SERVICE_KEY") ??
@@ -174,6 +175,10 @@ Deno.serve(async (request) => {
         return jsonResponse({ error: "Selected option is out of range" }, 400);
       }
       submitted.set(answer.questionId, answer.selectedIndex);
+    }
+
+    if (!hasCompleteAnswerSet([...submitted.keys()], questionIds)) {
+      return jsonResponse({ error: "Every question must be answered" }, 400);
     }
 
     let score = 0;

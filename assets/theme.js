@@ -21,10 +21,13 @@
 
     function applyTheme(theme) {
         const isDark = theme === "dark";
+        const isFilipino = document.documentElement.lang === "fil";
         document.documentElement.classList.toggle("dark-mode", isDark);
         document.querySelectorAll("[data-theme-toggle]").forEach((button) => {
             button.textContent = isDark ? "☀" : "☾";
-            button.title = isDark ? "Switch to light theme" : "Switch to dark theme";
+            button.title = isDark
+                ? (isFilipino ? "Lumipat sa maliwanag na tema" : "Switch to light theme")
+                : (isFilipino ? "Lumipat sa madilim na tema" : "Switch to dark theme");
             button.setAttribute("aria-label", button.title);
             button.setAttribute("aria-pressed", String(isDark));
         });

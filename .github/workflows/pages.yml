@@ -30,9 +30,9 @@ jobs:
           mkdir -p _site/admin _site/assets/background-images _site/assets/sounds
           mkdir -p _site/grade7 _site/grade8 _site/grade9 _site/grade9-tle
           mkdir -p _site/grade10 _site/grade11 _site/grade12
-          cp index.html leaderboards.html style.css _site/
+          cp index.html leaderboards.html privacy.html terms.html 404.html sitemap.xml robots.txt style.css _site/
           cp admin/index.html admin/dashboard.html admin/teacher-workspace.html _site/admin/
-          cp assets/supabase-client.js assets/shared-quiz.js assets/teacher-workspace.js assets/ulhs-logo.png _site/assets/
+          cp assets/supabase-client.js assets/shared-quiz.js assets/teacher-workspace.js assets/theme.js assets/ulhs-logo.png _site/assets/
           cp assets/background-images/bg1.png assets/background-images/bg2.png assets/background-images/bg3.png assets/background-images/bg4.png assets/background-images/bg5.png assets/background-images/bg6.png assets/background-images/bg7.png assets/background-images/bg8.png assets/background-images/bg9.png assets/background-images/bg10.png _site/assets/background-images/
           cp assets/sounds/correct.wav assets/sounds/incorrect.wav _site/assets/sounds/
           cp grade7/quiz.html _site/grade7/

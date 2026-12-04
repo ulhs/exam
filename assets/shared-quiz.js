@@ -36,7 +36,7 @@ let isQuizActive = false;
 window.addEventListener('beforeunload', (event) => {
     if (isQuizActive) {
         event.preventDefault();
-        event.returnValue = 'Are you sure you want to leave? Your progress will be lost.';
+        event.returnValue = uiText.leaveWarning;
     }
 });
 
@@ -60,85 +60,187 @@ const sectionsByGrade = {
     "12": { humss: "HUMSS", fcs: "FCS", css: "CSS" }
 };
 const examSections = sectionsByGrade[config.grade] || {};
-config.examTitle = isValidTerm
-    ? config.examTitle.replace(/^Term 1\b/, `Term ${config.term}`)
-    : "Invalid examination term";
-const isTleExam = config.grade === "9" && requestedSubjectCode === "tle";
-const uiText = isTleExam ? {
-    enterName: "Sign in to start ",
-    studentIdPlaceholder: "Student ID Number",
-    pinPlaceholder: "8-digit PIN",
-    newPinPlaceholder: "Choose a new 8-digit PIN",
-    confirmPinPlaceholder: "Confirm new PIN",
-    changePinButton: "Change PIN and Continue",
-    pinChangeRequired: "First use: choose a new PIN to continue.",
-    pinMismatch: "PINs must match and contain 8 digits.",
-    start: "Start",
-    official: "Official Assessment",
-    selfCheck: "Self-Check Mode",
-    modePlaceholder: "Select exam mode",
-    modeAriaLabel: "Exam mode",
-    keyboardTip: "Enter your Student ID Number and 8-digit PIN. First-time sign-in requires a new PIN.",
-    question: "Question",
-    score: "Score",
-    confirm: "Are you sure about your answer to Question #",
-    recorded: "Answer recorded.",
-    correct: "Correct!",
-    incorrect: "Not quite. Review the choices and try the next question.",
-    next: "Next Question",
-    finished: "You have completed ",
-    selfCheckFinished: "Self-Check complete for ",
-    review: "Review Answers",
-    backToResult: "Back to Result",
-    repeat: "Repeat Exam",
-    repeatSelfCheck: "Would you like to start Self-Check Mode again?",
-    repeatOfficial: "Are you sure you want to repeat the exam? Your current score has already been recorded.",
-    startError: "Unable to verify your student record or load the exam. Please contact your teacher.",
-    submitError: "Your exam could not be submitted. Please contact your teacher.",
-    noQuestions: "Error: No questions found. Please contact your teacher.",
-    timeLeft: "Time Left"
-} : {
-    enterName: "Mag-sign in para simulan ang ",
-    studentIdPlaceholder: "Student ID Number",
-    pinPlaceholder: "8-digit na PIN",
-    newPinPlaceholder: "Pumili ng bagong 8-digit na PIN",
-    confirmPinPlaceholder: "Kumpirmahin ang bagong PIN",
-    changePinButton: "Palitan ang PIN at Magpatuloy",
-    pinChangeRequired: "Unang gamit: pumili ng bagong PIN bago magpatuloy.",
-    pinMismatch: "Dapat magkapareho ang mga PIN at may 8 digit.",
-    start: "Magsimula",
-    official: "Opisyal na Pagsusulit",
-    selfCheck: "Self-Check Mode",
-    modePlaceholder: "Pumili ng mode ng pagsusulit",
-    modeAriaLabel: "Mode ng pagsusulit",
-    keyboardTip: "Ilagay ang Student ID Number at 8-digit na PIN. Sa unang pag-sign in, pumili ng bagong PIN.",
-    question: "",
-    score: "Puntos",
-    confirm: "Sigurado ka ba sa sagot mo sa #",
-    recorded: "Naitala ang sagot.",
-    correct: "Tama!",
-    incorrect: "Hindi tama. Suriing mabuti ang mga pagpipilian at subukan ang susunod na tanong.",
-    next: "Susunod",
-    finished: "Tapos na ang pagsagot mo sa ",
-    selfCheckFinished: "Tapos na ang Self-Check para sa ",
-    review: "Suriin ang mga Sagot",
-    backToResult: "Bumalik sa Resulta",
-    repeat: "Ulitin ang Pagsusulit",
-    repeatSelfCheck: "Gusto mo bang ulitin ang Self-Check Mode?",
-    repeatOfficial: "Sigurado ka bang gusto mong ulitin ang pagsusulit? Naitala na ang iyong kasalukuyang puntos.",
-    startError: "Hindi ma-verify ang iyong tala bilang estudyante o ma-load ang pagsusulit. Makipag-ugnayan sa iyong guro.",
-    submitError: "Hindi naisumite ang iyong pagsusulit. Makipag-ugnayan sa iyong guro.",
-    noQuestions: "Walang nahanap na mga tanong. Makipag-ugnayan sa iyong guro.",
-    timeLeft: "Natitirang Oras"
+const uiTextByLocale = {
+    en: {
+        enterName: "Sign in to start ",
+        studentIdPlaceholder: "Student ID Number",
+        pinPlaceholder: "8-digit PIN",
+        newPinPlaceholder: "Choose a new 8-digit PIN",
+        confirmPinPlaceholder: "Confirm new PIN",
+        changePinButton: "Change PIN and Continue",
+        pinChangeRequired: "First use: choose a new PIN to continue.",
+        pinMismatch: "PINs must match and contain 8 digits.",
+        loading: "Loading...",
+        start: "Start",
+        official: "Official Assessment",
+        selfCheck: "Self-Check Mode",
+        modePlaceholder: "Select Exam Mode",
+        modeAriaLabel: "Exam Mode",
+        subjectAriaLabel: "Subject",
+        loadingSubjects: "Loading subjects...",
+        selectSubject: "Select a subject",
+        noActiveSubjects: "No active subjects",
+        sectionAriaLabel: "Section",
+        selectSection: "Select your section",
+        keyboardTip: "Enter your Student ID Number and 8-digit PIN. First-time sign-in requires a new PIN.",
+        invalidTerm: "Invalid examination term. Return to the portal and select a term.",
+        subjectLoadError: "Ask the administrator to add or activate a subject for this grade.",
+        question: "Question",
+        score: "Score",
+        confirm: "Are you sure about your answer to Question #",
+        yes: "YES",
+        no: "NO",
+        recorded: "Answer recorded.",
+        correct: "Correct!",
+        incorrect: "Not quite. Review the choices and try the next question.",
+        next: "Next Question",
+        finished: "You have completed ",
+        selfCheckFinished: "Self-Check complete for ",
+        review: "Review Answers",
+        backToResult: "Back to Result",
+        backToMenu: "Back to Menu",
+        repeat: "Repeat Exam",
+        repeatPrompt: "Would you like to retake the exam?<br><small>Select Back to Menu to switch to the next student.</small>",
+        repeatSelfCheck: "Would you like to start Self-Check Mode again?",
+        repeatOfficial: "Are you sure you want to repeat the exam? Your current score has already been recorded.",
+        startError: "Unable to verify your student record or load the exam. Please contact your teacher.",
+        submitError: "Your exam could not be submitted. Please contact your teacher.",
+        noQuestions: "Error: No questions found. Please contact your teacher.",
+        optionsLoadError: "Exam options could not be loaded. Return to the portal or contact your teacher.",
+        repeatStartError: "Unable to start another exam attempt. Please contact your teacher.",
+        anonymousSignInUnavailable: "Student sign-in is unavailable. Ask the administrator to enable Anonymous Sign-Ins in Supabase Authentication, then try again.",
+        reviewAnswer: "Your Answer",
+        noAnswer: "No answer",
+        correctAnswer: "Correct Answer",
+        leaveActive: "Are you sure you want to leave this exam? Your current progress will not be saved.",
+        leaveSaved: "Are you sure you want to leave this exam? Your current progress is saved.",
+        timeExpired: "Time is up. Please answer all remaining questions before viewing your results.",
+        answerAllQuestions: "Answer every question before viewing your results.",
+        timeLeft: "Time Left",
+        changeBackground: "Change Background",
+        switchToDarkTheme: "Switch to dark theme",
+        switchToLightTheme: "Switch to light theme",
+        leaveWarning: "Are you sure you want to leave? Your progress will be lost."
+    },
+    fil: {
+        enterName: "Mag-sign in para simulan ang ",
+        studentIdPlaceholder: "Student ID Number",
+        pinPlaceholder: "8-digit PIN",
+        newPinPlaceholder: "Pumili ng bagong 8-digit PIN",
+        confirmPinPlaceholder: "Kumpirmahin ang bagong PIN",
+        changePinButton: "Palitan ang PIN at Magpatuloy",
+        pinChangeRequired: "Unang gamit: pumili ng bagong PIN bago magpatuloy.",
+        pinMismatch: "Dapat magkapareho ang mga PIN at may 8 digit.",
+        loading: "Naglo-load...",
+        start: "Magsimula",
+        official: "Official Assessment",
+        selfCheck: "Self-Check Mode",
+        modePlaceholder: "Pumili ng Exam Mode",
+        modeAriaLabel: "Exam Mode",
+        subjectAriaLabel: "Subject",
+        loadingSubjects: "Kinukuha ang mga subject...",
+        selectSubject: "Pumili ng subject",
+        noActiveSubjects: "Walang aktibong subject",
+        sectionAriaLabel: "Section",
+        selectSection: "Piliin ang Section",
+        keyboardTip: "Ilagay ang Student ID Number at 8-digit PIN. Sa unang pagpasok, pumili ng bagong PIN.",
+        invalidTerm: "Hindi wastong Term. Bumalik sa portal at pumili ng Term.",
+        subjectLoadError: "Ipaalam sa administrator na magdagdag o mag-activate ng Subject para sa Grade na ito.",
+        question: "Question",
+        score: "Score",
+        confirm: "Sigurado ka ba sa sagot mo sa Question #",
+        yes: "OO",
+        no: "HINDI",
+        recorded: "Naitala ang sagot.",
+        correct: "Tama!",
+        incorrect: "Hindi tama. Suriing mabuti ang mga pagpipilian at subukan ang susunod na tanong.",
+        next: "Next Question",
+        finished: "Tapos na ang pagsagot mo sa ",
+        selfCheckFinished: "Tapos na ang Self-Check Mode para sa ",
+        review: "Review Answers",
+        backToResult: "Back to Result",
+        backToMenu: "Back to Menu",
+        repeat: "Repeat Exam",
+        repeatPrompt: "Gusto mo bang ulitin ang Repeat Exam?<br><small>Piliin ang Back to Menu para sa susunod na estudyante.</small>",
+        repeatSelfCheck: "Gusto mo bang ulitin ang Self-Check Mode?",
+        repeatOfficial: "Sigurado ka bang gusto mong ulitin ang pagsusulit? Naitala na ang iyong kasalukuyang Score.",
+        startError: "Hindi ma-verify ang iyong tala bilang estudyante o ma-load ang pagsusulit. Makipag-ugnayan sa iyong guro.",
+        submitError: "Hindi naisumite ang iyong pagsusulit. Makipag-ugnayan sa iyong guro.",
+        noQuestions: "Walang nahanap na mga tanong. Makipag-ugnayan sa iyong guro.",
+        optionsLoadError: "Hindi ma-load ang mga opsyon sa pagsusulit. Bumalik sa portal o makipag-ugnayan sa iyong guro.",
+        repeatStartError: "Hindi masimulan ang panibagong pagsagot. Makipag-ugnayan sa iyong guro.",
+        anonymousSignInUnavailable: "Hindi available ang pag-sign in ng estudyante. Ipa-enable sa administrator ang Anonymous Sign-Ins sa Supabase Authentication, saka subukan muli.",
+        reviewAnswer: "Your Answer",
+        noAnswer: "Walang sagot",
+        correctAnswer: "Correct Answer",
+        leaveActive: "Sigurado ka bang gusto mong umalis sa pagsusulit? Hindi mase-save ang iyong kasalukuyang sagot.",
+        leaveSaved: "Sigurado ka bang gusto mong umalis sa pagsusulit? Naka-save ang iyong kasalukuyang progreso.",
+        timeExpired: "Ubos na ang oras. Sagutan ang lahat ng natitirang Question bago makita ang resulta.",
+        answerAllQuestions: "Sagutan muna ang bawat Question bago makita ang resulta.",
+        timeLeft: "Time Left",
+        changeBackground: "Baguhin ang larawan sa likuran",
+        switchToDarkTheme: "Lumipat sa madilim na tema",
+        switchToLightTheme: "Lumipat sa maliwanag na tema",
+        leaveWarning: "Sigurado ka bang gusto mong umalis? Mawawala ang iyong progreso."
+    }
 };
+function normalizeSubjectIdentifier(value) {
+    return String(value || "")
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/[\u0300-\u036f]/g, "")
+        .replace(/[^a-z0-9]/g, "");
+}
+const filipinoSubjectIdentifiers = new Set([
+    "ve",
+    "valueseducation",
+    "fil",
+    "filipino",
+    "ap",
+    "aralingpanlipunan"
+]);
+function getSubjectLocale(subjectCode, subjectName) {
+    const identifiers = [subjectCode, subjectName].map(normalizeSubjectIdentifier);
+    return identifiers.some((identifier) => filipinoSubjectIdentifiers.has(identifier)) ? "fil" : "en";
+}
+let activeLocale = requestedSubjectCode ? getSubjectLocale(requestedSubjectCode) : "en";
+let uiText = uiTextByLocale[activeLocale];
+function buildExamTitle(subjectName) {
+    if (!isValidTerm) return uiText.invalidTerm;
+    return subjectName
+        ? `Term ${config.term || 1}, Grade ${config.grade} ${subjectName} Exam`
+        : `Term ${config.term || 1}, Grade ${config.grade} Exam`;
+}
+config.examTitle = buildExamTitle();
+function applyDocumentLanguage() {
+    document.documentElement.lang = activeLocale;
+    if (backBtn) {
+        backBtn.setAttribute("aria-label", uiText.backToMenu);
+        backBtn.title = uiText.backToMenu;
+    }
+    if (bgToggle) {
+        bgToggle.setAttribute("aria-label", uiText.changeBackground);
+        bgToggle.title = uiText.changeBackground;
+    }
+    const themeToggle = document.querySelector("[data-theme-toggle]");
+    if (themeToggle) {
+        const isDark = document.documentElement.classList.contains("dark-mode");
+        const themeLabel = isDark ? uiText.switchToLightTheme : uiText.switchToDarkTheme;
+        themeToggle.setAttribute("aria-label", themeLabel);
+        themeToggle.title = themeLabel;
+    }
+    if (loaderTextEl) loaderTextEl.textContent = uiText.loading;
+}
+function setSubjectLocale(subjectCode, subjectName) {
+    activeLocale = getSubjectLocale(subjectCode, subjectName);
+    uiText = uiTextByLocale[activeLocale];
+    applyDocumentLanguage();
+}
 if (backBtn) {
-    const backLabel = isTleExam ? "Back to Menu" : "Bumalik sa Menu";
-    backBtn.setAttribute("aria-label", backLabel);
-    backBtn.title = backLabel;
     backBtn.href = `../index.html?term=${config.term || 1}`;
 }
 const loaderTextEl = loaderEl ? loaderEl.querySelector(".loader-text") : null;
-if (loaderTextEl) loaderTextEl.textContent = isTleExam ? "Loading..." : "Naglo-load...";
+applyDocumentLanguage();
 
 function showLoader() {
     if (loaderEl) loaderEl.style.display = "flex";
@@ -150,9 +252,7 @@ function hideLoader() {
 function examStartErrorMessage(error) {
     const message = error?.message || "Unknown error";
     if (error?.code === "anonymous_provider_disabled" || /anonymous sign-ins are disabled/i.test(message)) {
-        return isTleExam
-            ? "Student sign-in is unavailable. Ask the administrator to enable Anonymous Sign-Ins in Supabase Authentication, then try again."
-            : "Hindi naka-enable ang anonymous sign-in ng estudyante. Ipa-enable sa administrator ang Anonymous Sign-Ins sa Supabase Authentication, saka subukan muli.";
+        return uiText.anonymousSignInUnavailable;
     }
     return `${uiText.startError}\n\n${message}`;
 }
@@ -293,8 +393,8 @@ async function showNameForm() {
     const subjectField = createSelectField("book");
     const subjectSelect = document.createElement("select");
     subjectSelect.className = "mode-select";
-    subjectSelect.setAttribute("aria-label", isTleExam ? "Subject" : "Asignatura");
-    subjectSelect.innerHTML = `<option value="" selected disabled>${isTleExam ? "Loading subjects..." : "Kinukuha ang mga asignatura..."}</option>`;
+    subjectSelect.setAttribute("aria-label", uiText.subjectAriaLabel);
+    subjectSelect.innerHTML = `<option value="" selected disabled>${uiText.loadingSubjects}</option>`;
     subjectField.appendChild(subjectSelect);
 
     const modeField = document.createElement("div");
@@ -316,8 +416,8 @@ async function showNameForm() {
     const sectionField = createSelectField("students");
     const sectionSelect = document.createElement("select");
     sectionSelect.className = "mode-select";
-    sectionSelect.setAttribute("aria-label", isTleExam ? "Class section" : "Seksyon ng klase");
-    sectionSelect.innerHTML = `<option value="" selected disabled>${isTleExam ? "Select your section" : "Piliin ang seksyon"}</option>`;
+    sectionSelect.setAttribute("aria-label", uiText.sectionAriaLabel);
+    sectionSelect.innerHTML = `<option value="" selected disabled>${uiText.selectSection}</option>`;
     Object.entries(examSections).forEach(([value, label]) => {
         const option = document.createElement("option");
         option.value = value;
@@ -337,22 +437,51 @@ async function showNameForm() {
     modeSelect.addEventListener("change", updateStartButtonState);
     sectionSelect.addEventListener("change", updateStartButtonState);
     [input, pinInput, newPinInput, confirmPinInput].forEach((field) => field.addEventListener("input", updateStartButtonState));
-    subjectSelect.addEventListener("change", () => {
-        const subjectName = subjectSelect.selectedOptions[0]?.textContent || "";
-        config.subjectCode = subjectSelect.value;
-        config.examTitle = `Term ${config.term || 1} Grade ${config.grade} ${subjectName} Examination`;
-        questionEl.textContent = uiText.enterName + config.examTitle;
-        updateStartButtonState();
-    });
     updateStartButtonState();
 
     const enyeHint = document.createElement("small");
-    enyeHint.innerHTML = isValidTerm
-        ? uiText.keyboardTip
-        : "Invalid examination term. Return to the portal and select a term.";
     enyeHint.style.display = "block";
     enyeHint.style.marginTop = "8px";
     enyeHint.style.color = "#666";
+    let subjectLoadStatus = "loading";
+    const updateLocalizedFormText = () => {
+        input.placeholder = uiText.studentIdPlaceholder;
+        input.setAttribute("aria-label", uiText.studentIdPlaceholder);
+        pinInput.placeholder = uiText.pinPlaceholder;
+        pinInput.setAttribute("aria-label", uiText.pinPlaceholder);
+        newPinInput.placeholder = uiText.newPinPlaceholder;
+        newPinInput.setAttribute("aria-label", uiText.newPinPlaceholder);
+        confirmPinInput.placeholder = uiText.confirmPinPlaceholder;
+        confirmPinInput.setAttribute("aria-label", uiText.confirmPinPlaceholder);
+        startBtn.textContent = requiresPinChange ? uiText.changePinButton : uiText.start;
+        subjectSelect.setAttribute("aria-label", uiText.subjectAriaLabel);
+        if (subjectSelect.options.length && !subjectSelect.value) {
+            subjectSelect.options[0].textContent = subjectLoadStatus === "loading"
+                ? uiText.loadingSubjects
+                : subjectLoadStatus === "failed" ? uiText.noActiveSubjects : uiText.selectSubject;
+        }
+        modeSelect.setAttribute("aria-label", uiText.modeAriaLabel);
+        modeSelect.options[0].textContent = uiText.modePlaceholder;
+        modeSelect.options[1].textContent = uiText.official;
+        modeSelect.options[2].textContent = uiText.selfCheck;
+        sectionSelect.setAttribute("aria-label", uiText.sectionAriaLabel);
+        if (sectionSelect.options.length) sectionSelect.options[0].textContent = uiText.selectSection;
+        enyeHint.textContent = !isValidTerm
+            ? uiText.invalidTerm
+            : subjectLoadStatus === "failed" ? uiText.subjectLoadError : uiText.keyboardTip;
+        questionEl.textContent = requiresPinChange
+            ? uiText.pinChangeRequired
+            : uiText.enterName + config.examTitle;
+    };
+    subjectSelect.addEventListener("change", () => {
+        const subjectName = subjectSelect.selectedOptions[0]?.textContent || "";
+        config.subjectCode = subjectSelect.value;
+        setSubjectLocale(config.subjectCode, subjectName);
+        config.examTitle = buildExamTitle(subjectName);
+        updateLocalizedFormText();
+        updateStartButtonState();
+    });
+    updateLocalizedFormText();
 
     optionsContainer.appendChild(studentIdField);
     optionsContainer.appendChild(pinField);
@@ -376,20 +505,23 @@ async function showNameForm() {
         .order("subject_name");
     subjectSelect.replaceChildren();
     if (subjectsError || !subjects?.length) {
+        subjectLoadStatus = "failed";
         subjectSelect.disabled = true;
-        subjectSelect.add(new Option(isTleExam ? "No active subjects" : "Walang aktibong asignatura", ""));
-        enyeHint.textContent = "Ask the administrator to add or activate the subject for this grade.";
+        subjectSelect.add(new Option(uiText.noActiveSubjects, ""));
     } else {
-        subjectSelect.add(new Option(isTleExam ? "Select a subject" : "Pumili ng asignatura", ""));
+        subjectLoadStatus = "loaded";
+        subjectSelect.add(new Option(uiText.selectSubject, ""));
         subjects.forEach((subject) => {
             subjectSelect.add(new Option(subject.subject_name, subject.subject_code));
         });
+        updateLocalizedFormText();
         if (subjects.some((subject) => subject.subject_code === requestedSubjectCode)) {
             subjectSelect.value = requestedSubjectCode;
             subjectSelect.dispatchEvent(new Event("change"));
         }
 
     }
+    updateLocalizedFormText();
     updateStartButtonState();
 
     input.addEventListener("keydown", (e) => {
@@ -563,6 +695,12 @@ function renderQuestion() {
     scoreDisplay.textContent = uiText.score + ": " + score;
 }
 
+function allQuestionsAnswered() {
+    return questions.length > 0 &&
+        submittedAnswers.length === questions.length &&
+        questions.every((question) => Number.isInteger(question.userAnswerIdx));
+}
+
 let hasSubmitted = false;
 
 async function submitExam() {
@@ -577,6 +715,18 @@ async function submitExam() {
 }
 
 async function showFinalScore() {
+    if (!allQuestionsAnswered()) {
+        const unansweredIndex = questions.findIndex((question) =>
+            !Number.isInteger(question.userAnswerIdx)
+        );
+        if (unansweredIndex >= 0) {
+            current = unansweredIndex;
+            renderQuestion();
+        }
+        alert(uiText.answerAllQuestions);
+        return;
+    }
+
     isQuizActive = false;
     stopTimer();
     try {
@@ -621,7 +771,7 @@ async function showFinalScore() {
     const instructionMsg = document.createElement("p");
     instructionMsg.innerHTML = assessmentMode === "self-check"
         ? uiText.repeatSelfCheck
-        : (isTleExam ? "Would you like to retake the exam?" : "Gusto mo bang ulitin ang pagsusulit?<br><small>Pindutin ang 'Bumalik sa Menu' para sa susunod na estudyante.</small>");
+        : uiText.repeatPrompt;
     instructionMsg.style.marginTop = "20px";
     instructionMsg.style.color = "#555";
     instructionMsg.style.fontWeight = "600";
@@ -671,7 +821,7 @@ async function showFinalScore() {
             renderQuestion();
         } catch (error) {
             console.error("Repeat exam start failed:", error);
-            alert("Unable to start another exam attempt. Please contact your teacher.");
+            alert(uiText.repeatStartError);
         }
     };
     optionsContainer.appendChild(repeatBtn);
@@ -725,9 +875,9 @@ function renderReview(qs) {
         item.innerHTML = `
             <p style="font-weight: 700; margin-bottom: 5px;">${index + 1}. ${escapeHTML(q.q)}</p>
             <p style="margin: 0; color: ${isCorrect ? '#27ae60' : '#e74c3c'}">
-                <b>${isTleExam ? "Your Answer" : "Iyong Sagot"}:</b> ${escapeHTML(userAnswer) || (isTleExam ? "No answer" : "Walang sagot")} ${isCorrect ? "✓" : "✗"}
+                <b>${uiText.reviewAnswer}:</b> ${escapeHTML(userAnswer) || uiText.noAnswer} ${isCorrect ? "✓" : "✗"}
             </p>
-            ${correctText ? `<p style="margin: 0; color: #27ae60"><b>Correct Answer:</b> ${escapeHTML(correctText)}</p>` : ""}
+            ${correctText ? `<p style="margin: 0; color: #27ae60"><b>${uiText.correctAnswer}:</b> ${escapeHTML(correctText)}</p>` : ""}
         `;
         reviewList.appendChild(item);
     });
@@ -763,8 +913,8 @@ function showConfirm() {
         <div class="modal-content">
             <p>${uiText.confirm}<b>${current + 1}</b>?</p>
             <div class="modal-buttons">
-                <button class="confirm-btn yes">YES</button>
-                <button class="confirm-btn no">NO</button>
+                <button class="confirm-btn yes">${uiText.yes}</button>
+                <button class="confirm-btn no">${uiText.no}</button>
             </div>
         </div>
     `;
@@ -811,7 +961,7 @@ function confirmNo(btn) {
 }
 
 function confirmYes(btn) {
-    if (answered) return;
+    if (answered || selectedAnswer === null || !Number.isInteger(selectedIdx)) return;
     answered = true;
     if (btn) btn.classList.add("confirm-selected");
     
@@ -933,21 +1083,14 @@ function handleKeyShortcuts(e) {
 
 showNameForm().catch((error) => {
     console.error("Exam options could not be loaded:", error);
-    questionEl.textContent = "Exam options could not be loaded. Return to the portal or contact your teacher.";
+    questionEl.textContent = uiText.optionsLoadError;
 });
 
 if (backBtn) {
     backBtn.addEventListener("click", (e) => {
         e.preventDefault();
         const href = backBtn.getAttribute("href");
-        let msg = isTleExam
-            ? "Are you sure you want to leave this exam? Your current progress will not be saved."
-            : "Sigurado ka bang gusto mong umalis sa pagsusulit? Hindi mase-save ang iyong kasalukuyang sagot.";
-        if (!isQuizActive) {
-            msg = isTleExam
-                ? "Are you sure you want to leave this exam? Your current progress is saved."
-                : "Sigurado ka bang gusto mong umalis sa pagsusulit? Naka-save ang iyong kasalukuyang progreso.";
-        }
+        const msg = isQuizActive ? uiText.leaveActive : uiText.leaveSaved;
         const ok = window.confirm(msg);
         if (ok && href) {
             isQuizActive = false; // Disable the beforeunload prompt
@@ -1176,11 +1319,9 @@ function startTimer(settings) {
 
         if (timeLeft <= 0) {
             clearInterval(timerInterval);
+            timerInterval = null;
             timerEl.classList.remove('timer-pulse');
-            alert(isTleExam
-                ? "Time's up! Your answers will be submitted automatically."
-                : "Ubos na ang oras! Awtomatikong isusumite ang iyong mga sagot.");
-            showFinalScore();
+            if (!allQuestionsAnswered()) alert(uiText.timeExpired);
         } else {
             timeLeft--;
         }
@@ -1189,6 +1330,7 @@ function startTimer(settings) {
 
 function stopTimer() {
     clearInterval(timerInterval);
+    timerInterval = null;
     timerEl.style.display = 'none';
     timerEl.classList.remove('timer-pulse');
     progressBarContainer.style.display = 'none';
